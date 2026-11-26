@@ -46,6 +46,7 @@ export const PantryView: React.FC = () => {
     stats,
     t,
     getCategoryName,
+    getProductName,
     language,
   } = useApp();
 
@@ -85,7 +86,11 @@ export const PantryView: React.FC = () => {
   const searchNormalized = searchQuery.trim().toLowerCase();
 
   const searchFilteredItems = baseFilteredItems.filter((item) => {
-    const nameMatch = item.name.toLowerCase().includes(searchNormalized);
+    const localizedName = getProductName(item).toLowerCase();
+    const nameMatch =
+      localizedName.includes(searchNormalized) ||
+      item.name.toLowerCase().includes(searchNormalized) ||
+      (item.rawName?.toLowerCase().includes(searchNormalized) ?? false);
     const catNameMatch = getCategoryName(item.categoryId).toLowerCase().includes(searchNormalized);
     const storeMatch = item.sourceReceiptStore?.toLowerCase().includes(searchNormalized);
     return nameMatch || catNameMatch || storeMatch;
@@ -790,7 +795,7 @@ export const PantryView: React.FC = () => {
           {/* Nombre del Producto y Cantidad */}
           <div className="flex items-baseline justify-between gap-2">
             <h4 className="font-bold text-slate-900 text-base leading-snug">
-              {item.name}
+              {getProductName(item)}
             </h4>
             <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md whitespace-nowrap">
               {item.quantity} {item.unit}

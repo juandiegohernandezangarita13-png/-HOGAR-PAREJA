@@ -1,5 +1,8 @@
 import { detectCategoryAndShelfLife, normalizeProductName } from '../data/shelfLifeRules';
-import { translateAndNormalizePolishProduct } from './product-translator';
+import {
+  translateAndNormalizePolishProduct,
+  translatePolishProductAllLanguages,
+} from './product-translator';
 
 /**
  * Tiendas polacas soportadas en detección de cabecera
@@ -539,12 +542,13 @@ export function mapPolishTicketToScannedResult(
   targetLanguage = 'es'
 ) {
   const items = parsedTicket.productos.map((prod, index) => {
-    // 1. Traducir y normalizar al idioma del usuario (ES / EN / PL)
-    const translation = translateAndNormalizePolishProduct(prod.nombre, targetLanguage);
+    // 1. Traducir y normalizar simultáneamente para ES / EN / PL
+    const allLangs = translatePolishProductAllLanguages(prod.nombre);
+    const normalizedForUser = allLangs.translations[targetLanguage] || allLangs.translations.es;
 
-    let categoryId = translation.categoryId;
-    let suggestedLocation = translation.suggestedLocation;
-    let estimatedShelfLifeDays = translation.shelfLifeDays;
+    let categoryId = allLangs.categoryId;
+    let suggestedLocation = allLangs.suggestedLocation;
+    let estimatedShelfLifeDays = allLangs.shelfLifeDays;
 
     // 2. Si no encontró categoría específica en el traductor, consultar las reglas de conservación
     if (categoryId === 'otros') {
@@ -559,7 +563,8 @@ export function mapPolishTicketToScannedResult(
     return {
       id: `ocr-${Date.now()}-${index}`,
       rawName: prod.rawLine || prod.nombre,
-      normalizedName: translation.normalizedName,
+      normalizedName: normalizedForUser,
+      translations: allLangs.translations,
       categoryId,
       quantity: prod.cantidad || 1,
       unit: 'szt',

@@ -21,6 +21,7 @@ export const ShoppingList: React.FC = () => {
     moveCompletedToPantry,
     t,
     getCategoryName,
+    getProductName,
     language,
   } = useApp();
 
@@ -64,7 +65,11 @@ export const ShoppingList: React.FC = () => {
 
   // Filtrado
   const filteredItems = shoppingItems.filter((item) => {
-    const matchesSearch = item.name.toLowerCase().includes(searchQuery.toLowerCase());
+    const q = searchQuery.toLowerCase();
+    const matchesSearch =
+      getProductName(item).toLowerCase().includes(q) ||
+      item.name.toLowerCase().includes(q) ||
+      (item.rawName?.toLowerCase().includes(q) ?? false);
     const matchesCat = selectedFilterCategory === 'all' || item.categoryId === selectedFilterCategory;
     return matchesSearch && matchesCat;
   });
@@ -248,7 +253,7 @@ export const ShoppingList: React.FC = () => {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-semibold text-slate-900 text-sm truncate">
-                          {item.name}
+                          {getProductName(item)}
                         </span>
                         <span
                           className={`text-[11px] font-medium px-2 py-0.5 rounded-md border ${cat.bgColor} ${cat.color} ${cat.borderColor}`}
@@ -317,7 +322,7 @@ export const ShoppingList: React.FC = () => {
                   </button>
 
                   <span className="line-through text-slate-500 text-sm font-medium truncate">
-                    {item.name}
+                    {getProductName(item)}
                   </span>
                 </div>
 

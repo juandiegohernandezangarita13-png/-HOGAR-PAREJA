@@ -16,6 +16,8 @@ export interface CategoryInfo {
 export interface ShoppingItem {
   id: string;
   name: string;
+  rawName?: string;
+  translations?: Partial<Record<'es' | 'en' | 'pl', string>>;
   categoryId: string;
   quantity: number;
   unit: string;
@@ -28,6 +30,8 @@ export interface ShoppingItem {
 export interface PantryItem {
   id: string;
   name: string;
+  rawName?: string;
+  translations?: Partial<Record<'es' | 'en' | 'pl', string>>;
   categoryId: string;
   location: StorageLocation;
   quantity: number;
@@ -45,6 +49,8 @@ export interface ScannedReceiptItem {
   id: string;
   rawName: string;
   normalizedName: string;
+  translations?: Partial<Record<'es' | 'en' | 'pl', string>>;
+  manuallyEdited?: boolean;
   categoryId: string;
   quantity: number;
   unit: string;

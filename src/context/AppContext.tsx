@@ -8,6 +8,11 @@ import {
   TranslationDictionary,
   CATEGORY_TRANSLATIONS,
 } from '../i18n/translations';
+import {
+  getLocalizedProductName,
+  translateManualProductName,
+  translatePolishProductAllLanguages,
+} from '../services/product-translator';
 import confetti from 'canvas-confetti';
 
 export type SyncStatus = 'local' | 'connecting' | 'synced' | 'error';
@@ -21,6 +26,11 @@ interface AppContextType {
   setLanguage: (lang: Language) => void;
   t: TranslationDictionary;
   getCategoryName: (categoryId: string) => string;
+  getProductName: (item: {
+    name: string;
+    rawName?: string;
+    translations?: Partial<Record<Language, string>>;
+  }) => string;
 
   // Política de Privacidad (RODO / RGPD)
   showPrivacyModal: boolean;
@@ -482,8 +492,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Acciones de Lista de Compra
   const addShoppingItem = (item: Omit<ShoppingItem, 'id' | 'addedAt' | 'isCompleted'>) => {
+    const autoTranslations = item.translations || translateManualProductName(item.name);
     const newItem: ShoppingItem = {
       ...item,
+      translations: autoTranslations,
       id: 'shop-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
       isCompleted: false,
       addedAt: new Date().toISOString(),
@@ -548,6 +560,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return {
         id: 'pantry-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
         name: item.name,
+        rawName: item.rawName,
+        translations: item.translations,
         categoryId: item.categoryId || shelfLife.categoryId,
         location: shelfLife.suggestedLocation,
         quantity: item.quantity,
@@ -593,20 +607,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const selectedItems = items.filter((i) => i.selected);
     const dateToUse = receiptDate || new Date().toISOString().split('T')[0];
 
-    const newPantryItems: PantryItem[] = selectedItems.map((item) => ({
-      id: 'pantry-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7),
-      name: item.normalizedName || item.rawName,
-      categoryId: item.categoryId,
-      location: item.suggestedLocation,
-      quantity: item.quantity,
-      unit: item.unit || 'szt',
-      price: item.price,
-      purchaseDate: dateToUse,
-      expirationDate: calculateExpirationDate(dateToUse, item.estimatedShelfLifeDays),
-      consumed: false,
-      sourceReceiptStore: storeName,
-      addedBy: userName || undefined,
-    }));
+    const newPantryItems: PantryItem[] = selectedItems.map((item) => {
+      const hasRealRaw = Boolean(item.rawName && item.rawName !== 'Manual');
+      const resolvedTranslations = item.manuallyEdited
+        ? item.translations || translateManualProductName(item.normalizedName) || { [language]: item.normalizedName }
+        : item.translations ||
+          (hasRealRaw ? translatePolishProductAllLanguages(item.rawName).translations : undefined) ||
+          translateManualProductName(item.normalizedName);
+
+      return {
+        id: 'pantry-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7),
+        name: item.normalizedName || item.rawName,
+        rawName: hasRealRaw ? item.rawName : undefined,
+        translations: resolvedTranslations,
+        categoryId: item.categoryId,
+        location: item.suggestedLocation,
+        quantity: item.quantity,
+        unit: item.unit || 'szt',
+        price: item.price,
+        purchaseDate: dateToUse,
+        expirationDate: calculateExpirationDate(dateToUse, item.estimatedShelfLifeDays),
+        consumed: false,
+        sourceReceiptStore: storeName,
+        addedBy: userName || undefined,
+      };
+    });
 
     const nextHashes = receiptHash
       ? Array.from(new Set([...hashesRef.current, receiptHash.trim().toLowerCase()]))
@@ -651,6 +676,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const readdPantryItemToShopping = (pantryItem: PantryItem) => {
     addShoppingItem({
       name: pantryItem.name,
+      rawName: pantryItem.rawName,
+      translations: pantryItem.translations,
       categoryId: pantryItem.categoryId,
       quantity: pantryItem.quantity,
       unit: pantryItem.unit,
@@ -658,6 +685,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
     setActiveTab('shopping');
   };
+
+  const getProductName = useCallback(
+    (item: {
+      name: string;
+      rawName?: string;
+      translations?: Partial<Record<Language, string>>;
+    }) => getLocalizedProductName(item, language),
+    [language]
+  );
 
   // Estadísticas calculadas
   const today = new Date();
@@ -695,6 +731,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setLanguage,
         t,
         getCategoryName,
+        getProductName,
         showPrivacyModal,
         setShowPrivacyModal,
         householdCode,

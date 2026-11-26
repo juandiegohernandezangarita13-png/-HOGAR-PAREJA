@@ -1224,6 +1224,97 @@ const POLISH_GROCERY_DICTIONARY: GroceryDictionaryEntry[] = [
   },
 ];
 
+interface CleanRawFlags {
+  cleanInput: string;
+  sizeSuffix: string;
+  isLuz: boolean;
+  isBio: boolean;
+}
+
+function parseRawProductFlags(rawName: string): CleanRawFlags {
+  const cleanInput = String(rawName || '')
+    .replace(/^[\*\-\+#]+/, '')
+    .replace(/^(?:OP\.|OPUST|RABAT|PROMOCJA|UPUST)\s*/i, '')
+    .replace(/\s+\d+(?:[\.,]\d+)?\s*(?:szt\.?|kg|op\.?)?\s*[x\*×]\s*\d+[\.,]\d{2}.*$/i, '')
+    .replace(/\s+[A-G]$/i, '')
+    .replace(/[\-\–\—\s]+$/, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  const lower = cleanInput.toLowerCase();
+  const sizeMatch = cleanInput.match(/\b(\d+(?:[\.,]\d+)?\s*(?:g|kg|ml|l|szt\.?))\b/i);
+  const sizeSuffix = sizeMatch ? ` ${sizeMatch[1].toLowerCase()}` : '';
+  const isLuz = /\bluz\b/i.test(lower);
+  const isBio = /\b(?:bio|eko)\b/i.test(lower);
+
+  return { cleanInput, sizeSuffix, isLuz, isBio };
+}
+
+function findDictionaryEntryByRaw(cleanInput: string): GroceryDictionaryEntry | null {
+  const lower = cleanInput.toLowerCase();
+  for (const entry of POLISH_GROCERY_DICTIONARY) {
+    for (const kw of entry.plKeywords) {
+      if (lower.includes(kw.toLowerCase())) {
+        return entry;
+      }
+    }
+  }
+  return null;
+}
+
+function formatEntryForLanguage(
+  entry: GroceryDictionaryEntry,
+  targetLang: Language,
+  flags: Pick<CleanRawFlags, 'sizeSuffix' | 'isLuz' | 'isBio'>
+): string {
+  let baseName =
+    targetLang === 'es'
+      ? entry.esName
+      : targetLang === 'en'
+      ? entry.enName
+      : entry.plNormalized;
+
+  if (
+    flags.isLuz &&
+    !baseName.toLowerCase().includes('granel') &&
+    !baseName.toLowerCase().includes('bulk') &&
+    !baseName.toLowerCase().includes('luz')
+  ) {
+    if (targetLang === 'es') baseName += ' a granel';
+    else if (targetLang === 'en') baseName += ' (bulk)';
+    else baseName += ' luz';
+  }
+
+  if (flags.isBio && !baseName.toLowerCase().includes('bio')) {
+    baseName = `Bio ${baseName}`;
+  }
+
+  if (flags.sizeSuffix && !baseName.toLowerCase().includes(flags.sizeSuffix.trim())) {
+    baseName += flags.sizeSuffix;
+  }
+
+  return baseName;
+}
+
+function formatFallbackForLanguage(
+  cleanInput: string,
+  targetLang: Language,
+  isLuz: boolean
+): string {
+  let fallbackName = cleanInput;
+  if (isLuz) {
+    if (targetLang === 'es') {
+      fallbackName = fallbackName.replace(/\bluz\b/i, '').trim() + ' a granel';
+    } else if (targetLang === 'en') {
+      fallbackName = fallbackName.replace(/\bluz\b/i, '').trim() + ' (bulk)';
+    }
+  }
+  if (fallbackName.length > 0) {
+    fallbackName = fallbackName.charAt(0).toUpperCase() + fallbackName.slice(1);
+  }
+  return fallbackName;
+}
+
 /**
  * Normaliza y traduce un nombre de producto de un ticket de supermercado polaco al idioma del usuario (ES / EN / PL)
  */
@@ -1236,85 +1327,128 @@ export function translateAndNormalizePolishProduct(
   shelfLifeDays: number;
   suggestedLocation: 'fridge' | 'freezer' | 'pantry';
 } {
-  const cleanInput = String(rawName || '')
-    .replace(/^[\*\-\+#]+/, '')
-    .replace(/^(?:OP\.|OPUST|RABAT|PROMOCJA|UPUST)\s*/i, '')
-    .replace(/\s+\d+(?:[\.,]\d+)?\s*(?:szt\.?|kg|op\.?)?\s*[x\*×]\s*\d+[\.,]\d{2}.*$/i, '')
-    .replace(/\s+[A-G]$/i, '')
-    .replace(/[\-\–\—\s]+$/, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
+  const flags = parseRawProductFlags(rawName);
+  const entry = findDictionaryEntryByRaw(flags.cleanInput);
 
-  const lower = cleanInput.toLowerCase();
-
-  // 1. Extraer tamaño / peso si viene incluido (ej: 450g, 1kg, 500ml, 2x, 0.5l)
-  const sizeMatch = cleanInput.match(/\b(\d+(?:[\.,]\d+)?\s*(?:g|kg|ml|l|szt\.?))\b/i);
-  const sizeSuffix = sizeMatch ? ` ${sizeMatch[1].toLowerCase()}` : '';
-
-  // 2. Extraer calificadores comunes (luz = a granel, bio = bio)
-  const isLuz = /\bluz\b/i.test(lower);
-  const isBio = /\b(?:bio|eko)\b/i.test(lower);
-
-  // 3. Buscar coincidencia en el diccionario de supermercado
-  for (const entry of POLISH_GROCERY_DICTIONARY) {
-    for (const kw of entry.plKeywords) {
-      if (lower.includes(kw.toLowerCase())) {
-        let baseName = '';
-        if (targetLang === 'es') {
-          baseName = entry.esName;
-        } else if (targetLang === 'en') {
-          baseName = entry.enName;
-        } else {
-          baseName = entry.plNormalized;
-        }
-
-        // Agregar modificador "a granel" / "luz" si aplica
-        if (isLuz && !baseName.toLowerCase().includes('granel') && !baseName.toLowerCase().includes('bulk') && !baseName.toLowerCase().includes('luz')) {
-          if (targetLang === 'es') baseName += ' a granel';
-          else if (targetLang === 'en') baseName += ' (bulk)';
-          else baseName += ' luz';
-        }
-
-        // Agregar prefijo BIO si aplica
-        if (isBio && !baseName.toLowerCase().includes('bio')) {
-          baseName = `Bio ${baseName}`;
-        }
-
-        // Agregar tamaño/peso si no está ya en el nombre base
-        if (sizeSuffix && !baseName.toLowerCase().includes(sizeSuffix.trim())) {
-          baseName += sizeSuffix;
-        }
-
-        return {
-          normalizedName: baseName,
-          categoryId: entry.category,
-          shelfLifeDays: entry.shelfLifeDays,
-          suggestedLocation: entry.location,
-        };
-      }
-    }
-  }
-
-  // 4. Si no hubo coincidencia exacta en el diccionario:
-  // Aplicar limpieza de texto y capitalización, preservando el nombre pero formateado limpiamente
-  let fallbackName = cleanInput;
-  if (isLuz) {
-    if (targetLang === 'es') {
-      fallbackName = fallbackName.replace(/\bluz\b/i, '').trim() + ' a granel';
-    } else if (targetLang === 'en') {
-      fallbackName = fallbackName.replace(/\bluz\b/i, '').trim() + ' (bulk)';
-    }
-  }
-
-  // Capitalizar primera letra
-  if (fallbackName.length > 0) {
-    fallbackName = fallbackName.charAt(0).toUpperCase() + fallbackName.slice(1);
+  if (entry) {
+    return {
+      normalizedName: formatEntryForLanguage(entry, targetLang, flags),
+      categoryId: entry.category,
+      shelfLifeDays: entry.shelfLifeDays,
+      suggestedLocation: entry.location,
+    };
   }
 
   return {
-    normalizedName: fallbackName,
+    normalizedName: formatFallbackForLanguage(flags.cleanInput, targetLang, flags.isLuz),
     categoryId: 'otros',
     shelfLifeDays: 14,
     suggestedLocation: 'pantry',
   };
+}
+
+/**
+ * Genera traducciones simultáneas para ES, EN y PL desde el nombre original del ticket.
+ */
+export function translatePolishProductAllLanguages(rawName: string): {
+  translations: Record<Language, string>;
+  categoryId: string;
+  shelfLifeDays: number;
+  suggestedLocation: 'fridge' | 'freezer' | 'pantry';
+} {
+  const flags = parseRawProductFlags(rawName);
+  const entry = findDictionaryEntryByRaw(flags.cleanInput);
+
+  if (entry) {
+    return {
+      translations: {
+        es: formatEntryForLanguage(entry, 'es', flags),
+        en: formatEntryForLanguage(entry, 'en', flags),
+        pl: formatEntryForLanguage(entry, 'pl', flags),
+      },
+      categoryId: entry.category,
+      shelfLifeDays: entry.shelfLifeDays,
+      suggestedLocation: entry.location,
+    };
+  }
+
+  return {
+    translations: {
+      es: formatFallbackForLanguage(flags.cleanInput, 'es', flags.isLuz),
+      en: formatFallbackForLanguage(flags.cleanInput, 'en', flags.isLuz),
+      pl: formatFallbackForLanguage(flags.cleanInput, 'pl', flags.isLuz),
+    },
+    categoryId: 'otros',
+    shelfLifeDays: 14,
+    suggestedLocation: 'pantry',
+  };
+}
+
+/**
+ * Intenta generar traducciones ES/EN/PL cuando el usuario escribe o edita un producto manualmente.
+ */
+export function translateManualProductName(
+  inputName: string
+): Partial<Record<Language, string>> | undefined {
+  const trimmed = String(inputName || '').trim();
+  if (!trimmed) return undefined;
+
+  const isLuz = /\b(a granel|\(bulk\)|luz)\b/i.test(trimmed);
+  const isBio = /\bbio\b/i.test(trimmed);
+  const sizeMatch = trimmed.match(/\b(\d+(?:[\.,]\d+)?\s*(?:g|kg|ml|l|szt\.?))\b/i);
+  const sizeSuffix = sizeMatch ? ` ${sizeMatch[1].toLowerCase()}` : '';
+
+  const stripped = trimmed
+    .replace(/\b(a granel|\(bulk\)|luz)\b/gi, '')
+    .replace(/\bbio\b/gi, '')
+    .replace(/\b\d+(?:[\.,]\d+)?\s*(?:g|kg|ml|l|szt\.?)\b/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+    .toLowerCase();
+
+  for (const entry of POLISH_GROCERY_DICTIONARY) {
+    if (
+      entry.esName.toLowerCase() === stripped ||
+      entry.enName.toLowerCase() === stripped ||
+      entry.plNormalized.toLowerCase() === stripped ||
+      entry.plKeywords.some((kw) => kw.toLowerCase() === stripped)
+    ) {
+      const flags = { sizeSuffix, isLuz, isBio };
+      return {
+        es: formatEntryForLanguage(entry, 'es', flags),
+        en: formatEntryForLanguage(entry, 'en', flags),
+        pl: formatEntryForLanguage(entry, 'pl', flags),
+      };
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Resuelve el nombre a mostrar según el idioma del dispositivo actual del usuario.
+ */
+export function getLocalizedProductName(
+  item: {
+    name: string;
+    rawName?: string;
+    translations?: Partial<Record<Language, string>>;
+  },
+  targetLang: Language
+): string {
+  const direct = item.translations?.[targetLang];
+  if (direct && direct.trim().length > 0) {
+    return direct;
+  }
+
+  if (item.rawName && item.rawName !== 'Manual' && item.rawName.trim().length > 0) {
+    return translateAndNormalizePolishProduct(item.rawName, targetLang).normalizedName;
+  }
+
+  const manualMapped = translateManualProductName(item.name);
+  if (manualMapped?.[targetLang]) {
+    return manualMapped[targetLang]!;
+  }
+
+  return item.name;
 }

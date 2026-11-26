@@ -15,6 +15,7 @@ import {
 import { ScannedReceiptResult, ScannedReceiptItem, StorageLocation } from '../types';
 import { CATEGORIES, calculateExpirationDate, detectCategoryAndShelfLife } from '../data/shelfLifeRules';
 import { generateReceiptHash } from '../services/ticket-parser';
+import { translateManualProductName } from '../services/product-translator';
 import { useApp } from '../context/AppContext';
 
 interface ReceiptReviewModalProps {
@@ -34,6 +35,7 @@ export const ReceiptReviewModal: React.FC<ReceiptReviewModalProps> = ({
     householdCode,
     t,
     getCategoryName,
+    getProductName,
     language,
   } = useApp();
 
@@ -98,6 +100,8 @@ export const ReceiptReviewModal: React.FC<ReceiptReviewModalProps> = ({
         if (item.id !== id) return item;
         const updated = { ...item, ...updates };
         if (updates.normalizedName !== undefined) {
+          updated.manuallyEdited = true;
+          updated.translations = translateManualProductName(updates.normalizedName);
           const detected = detectCategoryAndShelfLife(updates.normalizedName);
           if (detected.categoryId !== 'otros') {
             updated.categoryId = detected.categoryId;
@@ -157,12 +161,17 @@ export const ReceiptReviewModal: React.FC<ReceiptReviewModalProps> = ({
         .filter((i) => i.selected)
         .forEach((scannedItem) => {
           const cleanName = scannedItem.normalizedName.toLowerCase();
-          const match = shoppingItems.find(
-            (s) =>
-              !s.isCompleted &&
-              (cleanName.includes(s.name.toLowerCase()) ||
-                s.name.toLowerCase().includes(cleanName))
-          );
+          const match = shoppingItems.find((s) => {
+            if (s.isCompleted) return false;
+            const shopLocalized = getProductName(s).toLowerCase();
+            const shopOriginal = s.name.toLowerCase();
+            return (
+              cleanName.includes(shopLocalized) ||
+              shopLocalized.includes(cleanName) ||
+              cleanName.includes(shopOriginal) ||
+              shopOriginal.includes(cleanName)
+            );
+          });
           if (match) {
             toggleShoppingItem(match.id);
           }
