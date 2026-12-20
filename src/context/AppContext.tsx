@@ -18,8 +18,8 @@ import confetti from 'canvas-confetti';
 export type SyncStatus = 'local' | 'connecting' | 'synced' | 'error';
 
 interface AppContextType {
-  activeTab: 'shopping' | 'pantry' | 'scanner';
-  setActiveTab: (tab: 'shopping' | 'pantry' | 'scanner') => void;
+  activeTab: 'shopping' | 'pantry' | 'scanner' | 'expenses';
+  setActiveTab: (tab: 'shopping' | 'pantry' | 'scanner' | 'expenses') => void;
 
   // Idioma del dispositivo y traducciones
   language: Language;
@@ -175,7 +175,7 @@ const initPrivateCredentials = (): { code: string; key: string; joinedViaLink: b
 };
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [activeTab, setActiveTab] = useState<'shopping' | 'pantry' | 'scanner'>('shopping');
+  const [activeTab, setActiveTab] = useState<'shopping' | 'pantry' | 'scanner' | 'expenses'>('shopping');
   const [showShareModal, setShowShareModal] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
 

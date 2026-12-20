@@ -1,15 +1,19 @@
-import React, { useState } from 'react';
-import { 
-  Plus, 
-  Trash2, 
-  Check, 
-  ArrowRight, 
-  Sparkles, 
-  Search, 
-  PackageCheck
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  Plus,
+  Trash2,
+  Check,
+  ArrowRight,
+  Search,
+  ChevronDown,
+  ChevronRight,
+  ShoppingBag,
+  ScanLine,
+  User,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { CATEGORIES, CATEGORY_LIST, detectCategoryAndShelfLife } from '../data/shelfLifeRules';
+import { CategoryIcon } from './ui/CategoryIcon';
 
 export const ShoppingList: React.FC = () => {
   const {
@@ -19,6 +23,7 @@ export const ShoppingList: React.FC = () => {
     removeShoppingItem,
     clearCompletedShoppingItems,
     moveCompletedToPantry,
+    setActiveTab,
     t,
     getCategoryName,
     getProductName,
@@ -31,30 +36,20 @@ export const ShoppingList: React.FC = () => {
   const [inputUnit, setInputUnit] = useState(language === 'pl' ? 'szt' : 'ud');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilterCategory, setSelectedFilterCategory] = useState<string>('all');
-
-  // Auto-detectar categoría al escribir
-  const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
-    setInputName(val);
-    if (!inputCategory || inputCategory === 'otros') {
-      const detected = detectCategoryAndShelfLife(val);
-      if (detected.categoryId !== 'otros') {
-        setInputCategory(detected.categoryId);
-      }
-    }
-  };
+  const [completedOpen, setCompletedOpen] = useState(true);
+  const quickInputRef = useRef<HTMLInputElement>(null);
 
   const handleAddItem = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputName.trim()) return;
+    const trimmed = inputName.trim();
+    if (!trimmed) return;
 
-    const detected = detectCategoryAndShelfLife(inputName);
-    const finalCategory = inputCategory || detected.categoryId;
+    const autoCategory = inputCategory || detectCategoryAndShelfLife(trimmed).categoryId;
 
     addShoppingItem({
-      name: inputName.trim(),
-      categoryId: finalCategory,
-      quantity: inputQuantity || 1,
+      name: trimmed,
+      categoryId: autoCategory,
+      quantity: inputQuantity,
       unit: inputUnit,
     });
 
@@ -64,283 +59,359 @@ export const ShoppingList: React.FC = () => {
   };
 
   // Filtrado
-  const filteredItems = shoppingItems.filter((item) => {
-    const q = searchQuery.toLowerCase();
-    const matchesSearch =
-      getProductName(item).toLowerCase().includes(q) ||
-      item.name.toLowerCase().includes(q) ||
-      (item.rawName?.toLowerCase().includes(q) ?? false);
-    const matchesCat = selectedFilterCategory === 'all' || item.categoryId === selectedFilterCategory;
-    return matchesSearch && matchesCat;
-  });
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return shoppingItems.filter((item) => {
+      const matchesSearch =
+        !q ||
+        getProductName(item).toLowerCase().includes(q) ||
+        item.name.toLowerCase().includes(q) ||
+        (item.rawName?.toLowerCase().includes(q) ?? false);
+      const matchesCat =
+        selectedFilterCategory === 'all' || item.categoryId === selectedFilterCategory;
+      return matchesSearch && matchesCat;
+    });
+  }, [shoppingItems, searchQuery, selectedFilterCategory, getProductName]);
 
   const pendingItems = filteredItems.filter((i) => !i.isCompleted);
   const completedItems = filteredItems.filter((i) => i.isCompleted);
 
+  // Agrupación de pendientes por categoría / pasillo
+  const groupedPending = useMemo(() => {
+    const groups = new Map<string, typeof pendingItems>();
+    for (const item of pendingItems) {
+      const catId = item.categoryId || 'otros';
+      const arr = groups.get(catId) || [];
+      arr.push(item);
+      groups.set(catId, arr);
+    }
+    return Array.from(groups.entries());
+  }, [pendingItems]);
+
+  const activeCategoryIds = useMemo(
+    () => Array.from(new Set(shoppingItems.map((i) => i.categoryId))),
+    [shoppingItems]
+  );
+
   return (
-    <div className="space-y-6">
-      {/* Top Banner / Actions summary */}
-      <div className="bg-gradient-to-r from-emerald-600 to-teal-600 rounded-2xl p-5 text-white shadow-lg shadow-emerald-900/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+    <div className="space-y-5">
+      {/* Cabecera de sección limpia */}
+      <div className="flex items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold flex items-center gap-2">
-            <span>{t.shoppingTitle}</span>
-          </h2>
-          <p className="text-emerald-100 text-sm mt-0.5">
-            {pendingItems.length} {t.shoppingPendingCount} • {completedItems.length} {t.shoppingCompletedCount}
+          <h1 className="text-xl font-semibold tracking-tight text-ink">
+            {t.shoppingTitle}
+          </h1>
+          <p className="text-xs text-muted mt-0.5 tabular-nums">
+            {pendingItems.length} {t.shoppingPendingCount} · {completedItems.length}{' '}
+            {t.shoppingCompletedCount}
           </p>
         </div>
 
         {completedItems.length > 0 && (
           <button
+            type="button"
             onClick={moveCompletedToPantry}
-            className="flex items-center gap-2 bg-white text-emerald-800 font-bold px-4 py-2.5 rounded-xl shadow-sm hover:bg-emerald-50 transition transform hover:-translate-y-0.5 active:translate-y-0 text-sm cursor-pointer"
+            className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-row bg-accent hover:bg-accent-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 active:scale-[0.98] transition-colors duration-150 cursor-pointer shrink-0"
           >
-            <PackageCheck className="w-4 h-4 text-emerald-600" />
-            <span>{t.moveToPantryBtn} ({completedItems.length})</span>
-            <ArrowRight className="w-4 h-4 text-emerald-500" />
+            <span>{t.moveToPantryBtn}</span>
+            <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
           </button>
         )}
       </div>
 
-      {/* Formulario rápido para añadir producto */}
+      {/* Barra rápida siempre accesible para añadir producto sin fricción */}
       <form
         onSubmit={handleAddItem}
-        className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3"
+        className="bg-surface border border-hairline rounded-sheet p-2.5 sm:p-3 space-y-2"
       >
-        <div className="flex flex-col sm:flex-row gap-2">
-          <div className="relative flex-1">
+        <div className="flex items-center gap-2">
+          <input
+            ref={quickInputRef}
+            type="text"
+            value={inputName}
+            onChange={(e) => setInputName(e.target.value)}
+            placeholder={t.addItemPlaceholder}
+            className="flex-1 min-h-[44px] px-3 rounded-row bg-paper border border-hairline text-sm text-ink placeholder:text-muted/70 focus:bg-surface focus:border-accent transition-colors duration-150"
+          />
+          <button
+            type="submit"
+            disabled={!inputName.trim()}
+            className="min-w-[44px] min-h-[44px] px-3.5 rounded-row bg-accent hover:bg-accent-hover disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold text-sm inline-flex items-center justify-center gap-1.5 active:scale-[0.98] transition-colors duration-150 cursor-pointer shrink-0"
+            aria-label={t.addBtn}
+          >
+            <Plus className="w-4 h-4" strokeWidth={2} />
+            <span className="hidden sm:inline">{t.addBtn}</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <select
+            value={inputCategory}
+            onChange={(e) => setInputCategory(e.target.value)}
+            className="flex-1 min-w-[140px] min-h-[36px] px-2.5 py-1 rounded-row bg-paper border border-hairline text-xs text-ink"
+          >
+            <option value="">{t.categoryAuto}</option>
+            {CATEGORY_LIST.map((cat) => (
+              <option key={cat.id} value={cat.id}>
+                {getCategoryName(cat.id)}
+              </option>
+            ))}
+          </select>
+
+          <div className="flex items-center bg-paper border border-hairline rounded-row overflow-hidden">
             <input
-              type="text"
-              value={inputName}
-              onChange={handleNameChange}
-              placeholder={t.addItemPlaceholder}
-              className="w-full pl-4 pr-10 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 text-sm"
-              autoFocus
+              type="number"
+              min={1}
+              max={99}
+              value={inputQuantity}
+              onChange={(e) => setInputQuantity(Math.max(1, Number(e.target.value)))}
+              className="w-12 min-h-[36px] px-2 text-xs font-medium text-center bg-transparent text-ink tabular-nums"
+              aria-label="Cantidad"
             />
-            {inputCategory && (
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs bg-emerald-100 text-emerald-800 font-medium px-2 py-0.5 rounded-md flex items-center gap-1">
-                <Sparkles className="w-3 h-3 text-emerald-600" />
-                {getCategoryName(inputCategory)}
-              </span>
-            )}
-          </div>
-
-          <div className="flex gap-2">
-            {/* Categoría Selector */}
+            <span className="h-4 w-px bg-hairline" />
             <select
-              value={inputCategory}
-              onChange={(e) => setInputCategory(e.target.value)}
-              className="px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 max-w-[150px]"
+              value={inputUnit}
+              onChange={(e) => setInputUnit(e.target.value)}
+              className="min-h-[36px] px-2 text-xs text-muted bg-transparent"
+              aria-label="Unidad"
             >
-              <option value="">{t.categoryAuto}</option>
-              {CATEGORY_LIST.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {getCategoryName(cat.id)}
-                </option>
-              ))}
+              <option value="ud">{t.qtyUnit}</option>
+              <option value="szt">szt</option>
+              <option value="kg">kg</option>
+              <option value="g">g</option>
+              <option value="L">L</option>
+              <option value="pack">pack</option>
             </select>
-
-            {/* Cantidad */}
-            <div className="flex items-center border border-slate-300 rounded-xl bg-slate-50 px-2">
-              <input
-                type="number"
-                min="1"
-                max="99"
-                value={inputQuantity}
-                onChange={(e) => setInputQuantity(Math.max(1, parseInt(e.target.value) || 1))}
-                className="w-10 text-center bg-transparent py-2 text-sm font-semibold text-slate-800 focus:outline-none"
-              />
-              <select
-                value={inputUnit}
-                onChange={(e) => setInputUnit(e.target.value)}
-                className="bg-transparent text-xs text-slate-500 border-none focus:outline-none pr-1"
-              >
-                <option value="szt">szt</option>
-                <option value="ud">ud</option>
-                <option value="kg">kg</option>
-                <option value="l">l</option>
-                <option value="op">op/pack</option>
-              </select>
-            </div>
-
-            {/* Botón Añadir */}
-            <button
-              type="submit"
-              disabled={!inputName.trim()}
-              className="flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-xl font-semibold text-sm transition shadow-sm cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span className="hidden sm:inline">{t.addBtn}</span>
-            </button>
           </div>
         </div>
       </form>
 
-      {/* Barra de Filtros y Búsqueda */}
-      <div className="flex flex-col sm:flex-row gap-2 justify-between items-center">
-        {/* Barra de Búsqueda */}
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={t.searchPlaceholder}
-            className="w-full pl-9 pr-4 py-1.5 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:ring-1 focus:ring-emerald-500"
-          />
-        </div>
-
-        {/* Categorías Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto w-full pb-1 scrollbar-thin">
-          <button
-            onClick={() => setSelectedFilterCategory('all')}
-            className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-              selectedFilterCategory === 'all'
-                ? 'bg-slate-800 text-white'
-                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-            }`}
-          >
-            {t.filterAll} ({shoppingItems.length})
-          </button>
-          {CATEGORY_LIST.filter(c => shoppingItems.some(i => i.categoryId === c.id)).map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => setSelectedFilterCategory(cat.id)}
-              className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition flex items-center gap-1 cursor-pointer ${
-                selectedFilterCategory === cat.id
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              <span>{getCategoryName(cat.id)}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Lista de Artículos Pendientes */}
-      <div className="space-y-2">
-        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 px-1">
-          {t.toBuyHeader} ({pendingItems.length})
-        </h3>
-
-        {pendingItems.length === 0 ? (
-          <div className="text-center py-10 bg-white rounded-2xl border border-dashed border-slate-200 p-6">
-            <span className="text-4xl">🎉</span>
-            <p className="font-semibold text-slate-700 mt-2">{t.emptyShoppingTitle}</p>
-            <p className="text-xs text-slate-400 mt-0.5">
-              {t.emptyShoppingSubtitle}
-            </p>
+      {/* Búsqueda y filtros por categoría */}
+      {shoppingItems.length > 0 && (
+        <div className="space-y-2.5">
+          <div className="relative">
+            <Search
+              className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              strokeWidth={1.75}
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t.searchPlaceholder}
+              className="w-full min-h-[40px] pl-9 pr-3 rounded-row bg-surface border border-hairline text-sm text-ink placeholder:text-muted/70 focus:border-accent transition-colors duration-150"
+            />
           </div>
-        ) : (
-          <div className="space-y-2">
-            {pendingItems.map((item) => {
-              const cat = CATEGORIES[item.categoryId] || CATEGORIES.otros;
-              return (
-                <div
-                  key={item.id}
-                  className="group bg-white rounded-xl p-3 sm:p-4 border border-slate-200 shadow-sm hover:border-slate-300 transition flex items-center justify-between gap-3"
+
+          {activeCategoryIds.length > 1 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin pb-0.5">
+              <button
+                type="button"
+                onClick={() => setSelectedFilterCategory('all')}
+                className={`min-h-[34px] px-3 rounded-full text-xs font-medium whitespace-nowrap border transition-colors duration-150 cursor-pointer ${
+                  selectedFilterCategory === 'all'
+                    ? 'bg-ink text-white border-ink'
+                    : 'bg-surface text-muted border-hairline hover:text-ink'
+                }`}
+              >
+                {t.filterAll} <span className="tabular-nums">({shoppingItems.length})</span>
+              </button>
+              {activeCategoryIds.map((catId) => (
+                <button
+                  key={catId}
+                  type="button"
+                  onClick={() => setSelectedFilterCategory(catId)}
+                  className={`min-h-[34px] px-3 rounded-full text-xs font-medium whitespace-nowrap border inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer ${
+                    selectedFilterCategory === catId
+                      ? 'bg-accent text-white border-accent'
+                      : 'bg-surface text-muted border-hairline hover:text-ink'
+                  }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <button
-                      onClick={() => toggleShoppingItem(item.id)}
-                      className="w-6 h-6 rounded-lg border-2 border-slate-300 hover:border-emerald-500 hover:bg-emerald-50 flex items-center justify-center transition flex-shrink-0 cursor-pointer"
-                      title={t.shoppingCompletedCount}
-                    >
-                      <Check className="w-4 h-4 text-transparent hover:text-emerald-500" />
-                    </button>
+                  <CategoryIcon categoryId={catId} className="w-3.5 h-3.5" />
+                  <span>{getCategoryName(catId)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-semibold text-slate-900 text-sm truncate">
-                          {getProductName(item)}
-                        </span>
-                        <span
-                          className={`text-[11px] font-medium px-2 py-0.5 rounded-md border ${cat.bgColor} ${cat.color} ${cat.borderColor}`}
-                        >
-                          {getCategoryName(item.categoryId)}
-                        </span>
-                        {item.addedBy && (
-                          <span className="text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 px-1.5 py-0.5 rounded-full">
-                            ❤️ {item.addedBy}
-                          </span>
-                        )}
-                      </div>
-                      {item.notes && (
-                        <p className="text-xs text-slate-400 truncate mt-0.5">{item.notes}</p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 flex-shrink-0">
-                    <span className="text-xs font-bold bg-slate-100 text-slate-700 px-2 py-1 rounded-lg">
-                      {item.quantity} {item.unit}
-                    </span>
-
-                    <button
-                      onClick={() => removeShoppingItem(item.id)}
-                      className="text-slate-400 hover:text-rose-500 p-1.5 rounded-lg hover:bg-rose-50 transition cursor-pointer"
-                      title={t.deleteItem}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+      {/* Lista de pendientes agrupada por categoría / pasillo */}
+      {pendingItems.length === 0 ? (
+        <div className="bg-surface border border-hairline rounded-sheet px-6 py-10 text-center">
+          <div className="w-10 h-10 rounded-full bg-subtle text-muted flex items-center justify-center mx-auto mb-3">
+            <ShoppingBag className="w-5 h-5" strokeWidth={1.75} />
           </div>
-        )}
-      </div>
-
-      {/* Artículos Completados (Carrito) */}
-      {completedItems.length > 0 && (
-        <div className="space-y-2 pt-4 border-t border-slate-200">
-          <div className="flex items-center justify-between px-1">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <span>{t.inCartHeader} ({completedItems.length})</span>
-            </h3>
+          <p className="text-sm font-medium text-ink">{t.emptyShoppingTitle}</p>
+          <p className="text-xs text-muted mt-1 max-w-xs mx-auto">
+            {t.emptyShoppingSubtitle}
+          </p>
+          <div className="mt-4 flex items-center justify-center gap-2 flex-wrap">
             <button
+              type="button"
+              onClick={() => quickInputRef.current?.focus()}
+              className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-row bg-accent hover:bg-accent-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 active:scale-[0.98] transition-colors duration-150 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" strokeWidth={2} />
+              <span>{t.addBtn}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('scanner')}
+              className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-row bg-surface hover:bg-subtle text-ink border border-hairline text-xs font-medium inline-flex items-center gap-1.5 active:scale-[0.98] transition-colors duration-150 cursor-pointer"
+            >
+              <ScanLine className="w-3.5 h-3.5 text-accent" strokeWidth={1.75} />
+              <span>{t.tabScanner}</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {groupedPending.map(([catId, groupItems]) => {
+            const cat = CATEGORIES[catId] || CATEGORIES.otros;
+            return (
+              <section key={catId} className="space-y-1.5">
+                <div className="flex items-center justify-between px-1">
+                  <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted flex items-center gap-1.5">
+                    <CategoryIcon categoryId={cat.id} className="w-3.5 h-3.5 text-accent" />
+                    <span>{getCategoryName(cat.id)}</span>
+                  </h2>
+                  <span className="text-[11px] text-muted tabular-nums">
+                    {groupItems.length}
+                  </span>
+                </div>
+
+                <div className="bg-surface border border-hairline rounded-sheet divide-y divide-hairline overflow-hidden">
+                  {groupItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between gap-2 px-2 py-1.5 hover:bg-subtle/50 transition-colors duration-150"
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                        {/* Área táctil >= 44x44 */}
+                        <button
+                          type="button"
+                          onClick={() => toggleShoppingItem(item.id)}
+                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-row cursor-pointer group shrink-0 active:scale-[0.95] transition-transform duration-150"
+                          aria-label={getProductName(item)}
+                        >
+                          <span className="w-5 h-5 rounded-[6px] border-[1.5px] border-muted/50 group-hover:border-accent flex items-center justify-center transition-colors duration-150" />
+                        </button>
+
+                        <div className="min-w-0 flex-1 py-1">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[14px] font-medium text-ink truncate">
+                              {getProductName(item)}
+                            </span>
+                          </div>
+                          {(item.addedBy || item.notes) && (
+                            <div className="flex items-center gap-2 mt-0.5 text-[11px] text-muted truncate">
+                              {item.addedBy && (
+                                <span className="inline-flex items-center gap-1 shrink-0">
+                                  <User className="w-3 h-3" strokeWidth={1.75} />
+                                  {item.addedBy}
+                                </span>
+                              )}
+                              {item.notes && <span className="truncate">· {item.notes}</span>}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span className="text-xs font-medium text-muted bg-subtle px-2 py-1 rounded-[6px] tabular-nums">
+                          {item.quantity} {item.unit}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeShoppingItem(item.id)}
+                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-row text-muted/70 hover:text-danger hover:bg-danger-soft active:scale-[0.96] transition-colors duration-150 cursor-pointer"
+                          title={t.deleteItem}
+                          aria-label={t.deleteItem}
+                        >
+                          <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Sección colapsable de Comprados */}
+      {completedItems.length > 0 && (
+        <section className="pt-2 space-y-2">
+          <div className="flex items-center justify-between px-1">
+            <button
+              type="button"
+              onClick={() => setCompletedOpen((prev) => !prev)}
+              className="min-h-[36px] inline-flex items-center gap-1.5 text-xs font-semibold text-muted hover:text-ink transition-colors duration-150 cursor-pointer"
+            >
+              {completedOpen ? (
+                <ChevronDown className="w-4 h-4" strokeWidth={1.75} />
+              ) : (
+                <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
+              )}
+              <span>
+                {t.inCartHeader}{' '}
+                <span className="tabular-nums">({completedItems.length})</span>
+              </span>
+            </button>
+
+            <button
+              type="button"
               onClick={clearCompletedShoppingItems}
-              className="text-xs font-semibold text-slate-400 hover:text-rose-600 transition cursor-pointer"
+              className="min-h-[36px] px-2 text-xs font-medium text-muted hover:text-danger transition-colors duration-150 cursor-pointer"
             >
               {t.clearCompleted}
             </button>
           </div>
 
-          <div className="space-y-2 opacity-80">
-            {completedItems.map((item) => (
-              <div
-                key={item.id}
-                className="bg-slate-50/80 rounded-xl p-3 border border-slate-200 flex items-center justify-between gap-3 text-slate-500"
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <button
-                    onClick={() => toggleShoppingItem(item.id)}
-                    className="w-6 h-6 rounded-lg bg-emerald-500 border border-emerald-600 flex items-center justify-center text-white flex-shrink-0 cursor-pointer shadow-sm"
-                  >
-                    <Check className="w-4 h-4" />
-                  </button>
+          {completedOpen && (
+            <div className="bg-surface/70 border border-hairline rounded-sheet divide-y divide-hairline overflow-hidden">
+              {completedItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-2 px-2 py-1 text-muted"
+                >
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => toggleShoppingItem(item.id)}
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-row cursor-pointer shrink-0 active:scale-[0.95] transition-transform duration-150"
+                      aria-label={getProductName(item)}
+                    >
+                      <span className="w-5 h-5 rounded-[6px] bg-accent border border-accent flex items-center justify-center text-white">
+                        <Check className="w-3.5 h-3.5" strokeWidth={2.2} />
+                      </span>
+                    </button>
 
-                  <span className="line-through text-slate-500 text-sm font-medium truncate">
-                    {getProductName(item)}
-                  </span>
-                </div>
+                    <span className="line-through text-sm truncate">
+                      {getProductName(item)}
+                    </span>
+                  </div>
 
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-400">
-                    {item.quantity} {item.unit}
-                  </span>
-                  <button
-                    onClick={() => removeShoppingItem(item.id)}
-                    className="text-slate-300 hover:text-rose-500 p-1 rounded transition cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className="text-xs tabular-nums px-1.5">
+                      {item.quantity} {item.unit}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removeShoppingItem(item.id)}
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-row text-muted/60 hover:text-danger hover:bg-danger-soft transition-colors duration-150 cursor-pointer"
+                      aria-label={t.deleteItem}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        </div>
+              ))}
+            </div>
+          )}
+        </section>
       )}
     </div>
   );

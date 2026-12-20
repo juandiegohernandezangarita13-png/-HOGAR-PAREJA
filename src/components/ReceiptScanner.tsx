@@ -2,13 +2,14 @@ import React, { useState, useRef } from 'react';
 import {
   Camera,
   Upload,
-  Sparkles,
   CheckCircle,
   Loader2,
   Cpu,
   ShieldCheck,
   AlertTriangle,
   Eye,
+  ScanLine,
+  X,
 } from 'lucide-react';
 import { ScannedReceiptResult } from '../types';
 import { ReceiptReviewModal } from './ReceiptReviewModal';
@@ -85,7 +86,6 @@ export const ReceiptScanner: React.FC = () => {
     setProgressStatus(t.ocrStep1);
 
     try {
-      // 1. Ejecutar OCR 100% en el dispositivo (Web Worker Tesseract.js / ML Kit Nativo)
       const ocrResult = await extractReceiptTextOnDevice(sourceToProcess, {
         onProgress: ({ step, progress }) => {
           setProgressStatus(step);
@@ -96,7 +96,6 @@ export const ReceiptScanner: React.FC = () => {
       setPreprocessedUrl(ocrResult.preprocessedDataUrl);
       setPreprocessTimeMs(ocrResult.preprocessTimeMs);
 
-      // 2. Parsear líneas fiscales polacas (Paragon Fiskalny: Biedronka, Lidl, Żabka, Dino, etc.)
       setProgressStatus(t.ocrStep3);
       setProgressPercent(96);
 
@@ -123,45 +122,39 @@ export const ReceiptScanner: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Cabecera Explicativa On-Device Zero-Cost */}
-      <div className="bg-gradient-to-r from-indigo-700 via-indigo-600 to-emerald-600 rounded-3xl p-6 sm:p-8 text-white shadow-xl shadow-indigo-950/15 relative overflow-hidden">
-        <div className="absolute right-0 top-0 w-80 h-80 bg-white/5 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none" />
-
-        <div className="relative z-10 max-w-2xl">
-          <div className="flex flex-wrap items-center gap-2 mb-3">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-indigo-100 text-xs font-bold backdrop-blur-sm">
-              <Cpu className="w-3.5 h-3.5 text-amber-300" />
-              <span>{t.scannerHeaderBadgeOcr}</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/25 text-emerald-100 text-xs font-bold backdrop-blur-sm border border-emerald-300/30">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-200" />
-              <span>{t.scannerHeaderBadgePoland}</span>
-            </span>
-          </div>
-
-          <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
-            {t.scannerTitle}
-          </h2>
-          <p className="text-indigo-100 text-sm mt-2 leading-relaxed">
-            {t.scannerSubtitle}
-          </p>
+    <div className="space-y-5">
+      {/* Cabecera limpia y técnica */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-subtle border border-hairline text-[11px] font-medium text-muted">
+            <Cpu className="w-3 h-3 text-accent" strokeWidth={1.75} />
+            <span>{t.scannerHeaderBadgeOcr}</span>
+          </span>
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-accent-soft border border-accent-border text-[11px] font-medium text-accent">
+            <ShieldCheck className="w-3 h-3" strokeWidth={1.75} />
+            <span>{t.scannerHeaderBadgePoland}</span>
+          </span>
         </div>
+
+        <h1 className="text-xl font-semibold tracking-tight text-ink">
+          {t.scannerTitle}
+        </h1>
+        <p className="text-xs text-muted leading-relaxed">{t.scannerSubtitle}</p>
       </div>
 
-      {/* Mensaje de Error si ocurre algún fallo */}
+      {/* Mensaje de Error */}
       {errorMessage && (
-        <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-start gap-3 text-rose-800 text-xs">
-          <AlertTriangle className="w-5 h-5 text-rose-600 flex-shrink-0 mt-0.5" />
-          <div>
-            <strong className="font-bold block text-sm">{t.ocrErrorTitle}</strong>
-            <span>{errorMessage}</span>
+        <div className="bg-danger-soft border border-danger-border rounded-row px-3.5 py-3 flex items-start gap-2.5 text-danger text-xs">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
+          <div className="min-w-0">
+            <strong className="font-semibold block">{t.ocrErrorTitle}</strong>
+            <span className="text-ink/80">{errorMessage}</span>
           </div>
         </div>
       )}
 
-      {/* Zona de Captura de Cámara y Selección de Galería */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border-2 border-dashed border-slate-300 hover:border-indigo-400 transition shadow-sm text-center relative">
+      {/* Zona de Captura de Cámara y Galería */}
+      <div className="bg-surface rounded-sheet p-4 sm:p-6 border border-hairline text-center relative">
         <input
           ref={fileInputRef}
           type="file"
@@ -179,8 +172,8 @@ export const ReceiptScanner: React.FC = () => {
         />
 
         {previewUrl ? (
-          <div className="space-y-4 max-w-lg mx-auto">
-            <div className="relative rounded-2xl overflow-hidden border border-slate-200 shadow-md max-h-80 bg-slate-900 flex items-center justify-center">
+          <div className="space-y-4 max-w-md mx-auto">
+            <div className="relative rounded-row overflow-hidden border border-hairline max-h-80 bg-ink flex items-center justify-center">
               <img
                 src={showPreprocessed && preprocessedUrl ? preprocessedUrl : previewUrl}
                 alt="Ticket seleccionado"
@@ -191,9 +184,9 @@ export const ReceiptScanner: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowPreprocessed(!showPreprocessed)}
-                    className="bg-indigo-600/90 hover:bg-indigo-700 text-white text-xs px-2.5 py-1 rounded-lg backdrop-blur-sm flex items-center gap-1 cursor-pointer"
+                    className="min-h-[36px] bg-surface/90 hover:bg-surface text-ink text-xs font-medium px-2.5 py-1 rounded-row border border-hairline inline-flex items-center gap-1 cursor-pointer"
                   >
-                    <Eye className="w-3.5 h-3.5" />
+                    <Eye className="w-3.5 h-3.5 text-accent" strokeWidth={1.75} />
                     <span>{showPreprocessed ? t.seeOriginalBtn : t.seeBinarizedBtn}</span>
                   </button>
                 )}
@@ -205,27 +198,28 @@ export const ReceiptScanner: React.FC = () => {
                     setPreprocessedUrl(null);
                     setScannedResult(null);
                   }}
-                  className="bg-black/65 hover:bg-black text-white text-xs px-2.5 py-1 rounded-lg backdrop-blur-sm cursor-pointer"
+                  className="min-w-[36px] min-h-[36px] bg-surface/90 hover:bg-surface text-ink text-xs font-medium px-2.5 py-1 rounded-row border border-hairline inline-flex items-center gap-1 cursor-pointer"
                 >
-                  {t.changePhotoBtn}
+                  <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>{t.changePhotoBtn}</span>
                 </button>
               </div>
             </div>
 
             {preprocessTimeMs !== null && (
-              <p className="text-[11px] text-emerald-700 font-semibold">
+              <p className="text-[11px] text-accent font-medium tabular-nums">
                 {t.binarizedSuccessHint} {preprocessTimeMs} ms
               </p>
             )}
 
-            <div className="flex flex-col sm:flex-row gap-2.5 justify-center">
+            <div className="flex flex-col sm:flex-row gap-2 justify-center">
               <button
                 type="button"
                 onClick={runOnDeviceOcrPipeline}
                 disabled={isProcessing}
-                className="flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-600 to-emerald-600 hover:from-indigo-700 hover:to-emerald-700 text-white font-bold px-6 py-3 rounded-xl shadow-lg shadow-indigo-600/20 text-sm transition cursor-pointer"
+                className="min-h-[44px] flex items-center justify-center gap-2 bg-accent hover:bg-accent-hover disabled:opacity-50 text-white font-semibold px-5 py-2.5 rounded-row text-sm active:scale-[0.98] transition-colors duration-150 cursor-pointer"
               >
-                <Sparkles className="w-4 h-4 text-amber-300" />
+                <ScanLine className="w-4 h-4" strokeWidth={1.75} />
                 <span>{t.scanPolishReceiptBtn}</span>
               </button>
 
@@ -233,9 +227,11 @@ export const ReceiptScanner: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowReviewModal(true)}
-                  className="flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-4 py-3 rounded-xl text-sm transition cursor-pointer"
+                  className="min-h-[44px] flex items-center justify-center gap-2 bg-paper hover:bg-subtle text-ink border border-hairline font-medium px-4 py-2.5 rounded-row text-sm transition-colors duration-150 cursor-pointer tabular-nums"
                 >
-                  <span>{t.reopenVerificationBtn} ({scannedResult.items.length})</span>
+                  <span>
+                    {t.reopenVerificationBtn} ({scannedResult.items.length})
+                  </span>
                 </button>
               )}
             </div>
@@ -244,84 +240,90 @@ export const ReceiptScanner: React.FC = () => {
           <div
             onDragOver={(e) => e.preventDefault()}
             onDrop={handleDrop}
-            className="space-y-4 py-6"
+            className="space-y-4 py-6 border border-dashed border-hairline rounded-row bg-paper/60 px-4"
           >
-            <div className="w-16 h-16 mx-auto rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shadow-inner">
-              <Camera className="w-8 h-8" />
+            <div className="w-12 h-12 mx-auto rounded-full bg-accent-soft border border-accent-border flex items-center justify-center text-accent">
+              <Camera className="w-6 h-6" strokeWidth={1.75} />
             </div>
 
             <div>
-              <h3 className="font-bold text-base text-slate-800">
-                {t.scannerDropOrChoose}
-              </h3>
-              <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+              <h3 className="font-semibold text-sm text-ink">{t.scannerDropOrChoose}</h3>
+              <p className="text-xs text-muted mt-1 max-w-sm mx-auto leading-relaxed">
                 {t.scannerFormatHint}
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={handleCaptureCamera}
-                className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm shadow-md shadow-indigo-600/20 transition cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-2 bg-accent hover:bg-accent-hover text-white font-semibold px-5 py-2.5 rounded-row text-sm active:scale-[0.98] transition-colors duration-150 cursor-pointer"
               >
-                <Camera className="w-4 h-4" />
+                <Camera className="w-4 h-4" strokeWidth={1.75} />
                 <span>{t.takePhotoCameraBtn}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold px-5 py-2.5 rounded-xl text-sm transition cursor-pointer border border-slate-200"
+                className="min-h-[44px] inline-flex items-center gap-2 bg-surface hover:bg-subtle text-ink font-medium px-5 py-2.5 rounded-row text-sm border border-hairline active:scale-[0.98] transition-colors duration-150 cursor-pointer"
               >
-                <Upload className="w-4 h-4" />
+                <Upload className="w-4 h-4 text-muted" strokeWidth={1.75} />
                 <span>{t.chooseGalleryBtn}</span>
               </button>
             </div>
           </div>
         )}
 
-        {/* Overlay de Progreso del Worker OCR Local */}
+        {/* Estado visual de procesamiento local limpio */}
         {isProcessing && (
-          <div className="absolute inset-0 bg-white/95 backdrop-blur-sm rounded-3xl flex flex-col items-center justify-center p-6 z-20 space-y-4">
-            <Loader2 className="w-10 h-10 text-indigo-600 animate-spin" />
-            <div className="space-y-1">
-              <h4 className="font-extrabold text-slate-900 text-lg">
-                {t.ocrProcessingTitle}
-              </h4>
-              <p className="text-xs text-slate-500">{progressStatus}</p>
+          <div className="mt-4 pt-4 border-t border-hairline space-y-3 text-left max-w-md mx-auto">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Loader2 className="w-4 h-4 text-accent animate-spin shrink-0" strokeWidth={2} />
+                <span className="text-xs font-semibold text-ink truncate">
+                  {t.ocrProcessingTitle}
+                </span>
+              </div>
+              <span className="text-xs font-semibold text-accent tabular-nums">
+                {Math.round(progressPercent)}%
+              </span>
             </div>
 
-            {/* Barra de progreso */}
-            <div className="w-full max-w-xs bg-slate-200 h-2.5 rounded-full overflow-hidden">
+            <div className="w-full bg-subtle h-1.5 rounded-full overflow-hidden">
               <div
-                className="bg-gradient-to-r from-indigo-600 to-emerald-500 h-full transition-all duration-300"
+                className="bg-accent h-full transition-all duration-200 ease-out"
                 style={{ width: `${Math.max(8, progressPercent)}%` }}
               />
             </div>
 
-            <div className="max-w-xs w-full space-y-1.5 text-left text-xs font-semibold text-slate-600">
+            <p className="text-[11px] text-muted truncate">{progressStatus}</p>
+
+            <div className="space-y-1 text-[11px] text-muted">
               <div className="flex items-center gap-2">
                 <CheckCircle
-                  className={`w-4 h-4 ${
-                    progressPercent >= 15 ? 'text-emerald-500' : 'text-slate-300'
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    progressPercent >= 15 ? 'text-accent' : 'text-muted/40'
                   }`}
+                  strokeWidth={1.75}
                 />
                 <span>{t.ocrStep1}</span>
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle
-                  className={`w-4 h-4 ${
-                    progressPercent >= 40 ? 'text-emerald-500' : 'text-slate-300'
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    progressPercent >= 50 ? 'text-accent' : 'text-muted/40'
                   }`}
+                  strokeWidth={1.75}
                 />
                 <span>{t.ocrStep2}</span>
               </div>
               <div className="flex items-center gap-2">
                 <CheckCircle
-                  className={`w-4 h-4 ${
-                    progressPercent >= 95 ? 'text-emerald-500' : 'text-slate-300'
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    progressPercent >= 95 ? 'text-accent' : 'text-muted/40'
                   }`}
+                  strokeWidth={1.75}
                 />
                 <span>{t.ocrStep3}</span>
               </div>
@@ -330,7 +332,7 @@ export const ReceiptScanner: React.FC = () => {
         )}
       </div>
 
-      {/* Modal de Verificación Interactiva */}
+      {/* Modal de Verificación Rápida */}
       {showReviewModal && scannedResult && (
         <ReceiptReviewModal
           receiptData={scannedResult}

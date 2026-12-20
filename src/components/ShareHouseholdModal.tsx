@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import QRCode from 'qrcode';
 import {
   Users,
-  Heart,
   Copy,
   Check,
   Share2,
@@ -10,13 +9,13 @@ import {
   RefreshCw,
   Wifi,
   WifiOff,
-  Sparkles,
-  QrCode,
   Download,
   Lock,
   KeyRound,
+  Info,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { BottomSheet } from './ui/BottomSheet';
 
 export const ShareHouseholdModal: React.FC = () => {
   const {
@@ -55,7 +54,6 @@ export const ShareHouseholdModal: React.FC = () => {
     setNameInput(userName);
   }, [userName]);
 
-  // Capturar el prompt nativo de instalación PWA en Android Chrome
   useEffect(() => {
     const handler = (e: Event) => {
       e.preventDefault();
@@ -76,7 +74,7 @@ export const ShareHouseholdModal: React.FC = () => {
       margin: 2,
       errorCorrectionLevel: 'M',
       color: {
-        dark: '#064e3b',
+        dark: '#171717',
         light: '#ffffff',
       },
     })
@@ -183,338 +181,303 @@ export const ShareHouseholdModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-100 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
-        {/* Cabecera */}
-        <div className="bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 p-5 text-white relative">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 bg-white/20 rounded-2xl backdrop-blur-sm">
-                <Heart className="w-6 h-6 text-rose-200 fill-rose-200" />
-              </div>
-              <div>
-                <h3 className="font-extrabold text-lg leading-tight">
-                  {t.shareModalTitle}
-                </h3>
-                <p className="text-emerald-100 text-xs">
-                  {t.shareModalSubtitle}
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={() => setShowShareModal(false)}
-              className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white font-bold transition cursor-pointer"
-            >
-              ✕
-            </button>
-          </div>
+    <BottomSheet
+      isOpen={showShareModal}
+      onClose={() => setShowShareModal(false)}
+      title={t.shareModalTitle}
+      subtitle={t.shareModalSubtitle}
+      maxWidthClass="sm:max-w-lg"
+    >
+      {/* Tabs */}
+      <div className="px-4 pt-3 border-b border-hairline bg-paper flex gap-1">
+        <button
+          type="button"
+          onClick={() => setTab('couple')}
+          className={`min-h-[40px] px-3 py-2 text-xs font-semibold border-b-2 inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer ${
+            tab === 'couple'
+              ? 'border-accent text-accent'
+              : 'border-transparent text-muted hover:text-ink'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5" strokeWidth={1.75} />
+          <span>{t.tabCoupleSync}</span>
+        </button>
 
-          {/* Selector de Pestañas */}
-          <div className="flex gap-2 mt-4 bg-black/15 p-1 rounded-xl">
-            <button
-              onClick={() => setTab('couple')}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
-                tab === 'couple'
-                  ? 'bg-white text-emerald-800 shadow-sm'
-                  : 'text-emerald-50 hover:bg-white/10'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>{t.tabCoupleSync}</span>
-            </button>
-            <button
-              onClick={() => setTab('install')}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
-                tab === 'install'
-                  ? 'bg-white text-emerald-800 shadow-sm'
-                  : 'text-emerald-50 hover:bg-white/10'
-              }`}
-            >
-              <Smartphone className="w-3.5 h-3.5" />
-              <span>{t.tabMobileInstall}</span>
-            </button>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={() => setTab('install')}
+          className={`min-h-[40px] px-3 py-2 text-xs font-semibold border-b-2 inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer ${
+            tab === 'install'
+              ? 'border-accent text-accent'
+              : 'border-transparent text-muted hover:text-ink'
+          }`}
+        >
+          <Smartphone className="w-3.5 h-3.5" strokeWidth={1.75} />
+          <span>{t.tabMobileInstall}</span>
+        </button>
+      </div>
 
-        {/* Contenido */}
-        <div className="p-5 space-y-4 max-h-[78vh] overflow-y-auto">
-          {tab === 'couple' ? (
-            <>
-              {/* Estado de conexión en vivo */}
-              <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-2xl p-3">
-                <div className="flex items-center gap-2.5">
-                  {syncStatus === 'synced' ? (
-                    <span className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
-                      <Wifi className="w-5 h-5" />
-                    </span>
-                  ) : (
-                    <span className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
-                      <WifiOff className="w-5 h-5" />
-                    </span>
-                  )}
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-slate-800">
-                        {syncStatus === 'synced'
-                          ? t.statusSyncedLive
-                          : syncStatus === 'connecting'
-                          ? t.statusConnecting
-                          : t.statusLocalMode}
-                      </span>
-                      <span className="text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
-                        {connectedDevices} {t.devicesOnline}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-slate-500">
-                      {lastUpdatedBy
-                        ? `${t.lastChangeBy} ${lastUpdatedBy}`
-                        : t.instantSyncNote}
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  onClick={forceSyncNow}
-                  className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 transition cursor-pointer"
-                  title={t.syncNowTooltip}
+      <div className="p-4 space-y-4">
+        {tab === 'couple' ? (
+          <>
+            {/* Estado de sincronización */}
+            <div className="flex items-center justify-between gap-3 bg-paper border border-hairline rounded-row px-3 py-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className={`w-8 h-8 rounded-row flex items-center justify-center shrink-0 ${
+                    syncStatus === 'synced'
+                      ? 'bg-accent-soft text-accent'
+                      : 'bg-warning-soft text-warning'
+                  }`}
                 >
-                  <RefreshCw className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Formulario de Nombre y Código de Hogar */}
-              <form onSubmit={handleSaveSettings} className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      {t.yourNameLabel}
-                    </label>
-                    <input
-                      type="text"
-                      value={nameInput}
-                      onChange={(e) => setNameInput(e.target.value)}
-                      onBlur={() => setUserName(nameInput)}
-                      placeholder={t.yourNamePlaceholder}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      {t.householdCodeLabel}
-                    </label>
-                    <div className="flex gap-1.5">
-                      <input
-                        type="text"
-                        value={codeInput}
-                        onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
-                        placeholder="DOM-PAR"
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono font-bold uppercase focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleGenerateRandomCode}
-                        className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold whitespace-nowrap transition cursor-pointer"
-                        title={t.newCodeBtn}
-                      >
-                        {t.newCodeBtn}
-                      </button>
-                    </div>
-                  </div>
+                  {syncStatus === 'synced' ? (
+                    <Wifi className="w-4 h-4" strokeWidth={1.75} />
+                  ) : (
+                    <WifiOff className="w-4 h-4" strokeWidth={1.75} />
+                  )}
                 </div>
-
-                {(nameInput !== userName || codeInput !== householdCode) && (
-                  <button
-                    type="submit"
-                    className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-sm transition cursor-pointer"
-                  >
-                    {t.saveAndConnectBtn} "{codeInput}"
-                  </button>
-                )}
-              </form>
-
-              {/* Tarjeta para Compartir con la Novia */}
-              <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-emerald-600" />
-                    {t.inviteGirlfriendTitle}
-                  </span>
-                  <button
-                    onClick={handleCopyCode}
-                    className="text-xs font-mono font-bold bg-white px-2.5 py-1 rounded-lg border border-emerald-200 text-emerald-800 flex items-center gap-1 hover:bg-emerald-100 transition cursor-pointer"
-                  >
-                    <span>{householdCode}</span>
-                    {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-
-                {isLocalhost && (
-                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-xs text-amber-800">
-                    💡 <strong>Notice:</strong> {t.localhostNotice}
-                  </div>
-                )}
-
-                <div className="flex flex-col sm:flex-row items-center gap-4">
-                  {/* Código QR escaneable (100% local con llave privada) */}
-                  <div className="bg-white p-2.5 rounded-2xl border border-emerald-200 shadow-sm flex flex-col items-center flex-shrink-0">
-                    {qrDataUrl ? (
-                      <img
-                        src={qrDataUrl}
-                        alt="QR Code"
-                        className="w-36 h-36 rounded-lg"
-                      />
-                    ) : (
-                      <div className="w-36 h-36 rounded-lg bg-emerald-50 flex items-center justify-center text-emerald-600 text-xs">
-                        QR...
-                      </div>
-                    )}
-                    <span className="text-[10px] font-semibold text-emerald-700 mt-1.5 flex items-center gap-1">
-                      <Lock className="w-3 h-3" /> {t.scanQrHint}
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-semibold text-ink">
+                      {syncStatus === 'synced'
+                        ? t.synced
+                        : syncStatus === 'connecting'
+                        ? t.connecting
+                        : t.offline}
+                    </span>
+                    <span className="text-[11px] font-medium text-accent bg-accent-soft px-2 py-0.5 rounded-full tabular-nums">
+                      {connectedDevices} {t.devicesOnline}
                     </span>
                   </div>
+                  <p className="text-[11px] text-muted truncate">
+                    {lastUpdatedBy ? `${t.lastChangeBy} ${lastUpdatedBy}` : t.instantSyncNote}
+                  </p>
+                </div>
+              </div>
 
-                  {/* Botones de compartir */}
-                  <div className="flex-1 w-full space-y-2">
-                    <div className="flex items-start gap-1.5 bg-white/80 border border-emerald-200 rounded-xl p-2 text-[11px] text-emerald-900 leading-snug">
-                      <Lock className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0 mt-0.5" />
-                      <span>
-                        Túnel privado cifrado: cualquiera que abra la web sin este QR o enlace privado entra a su propio espacio aislado y no puede ver ni cambiar tus productos.
-                      </span>
-                    </div>
+              <button
+                type="button"
+                onClick={forceSyncNow}
+                className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center rounded-row border border-hairline bg-surface hover:bg-subtle text-muted hover:text-ink cursor-pointer shrink-0"
+                title={t.syncNowTooltip}
+                aria-label={t.syncNowTooltip}
+              >
+                <RefreshCw className="w-4 h-4" strokeWidth={1.75} />
+              </button>
+            </div>
 
-                    <button
-                      type="button"
-                      onClick={handleShareWhatsApp}
-                      className="w-full flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold py-2.5 px-4 rounded-xl text-xs shadow-sm transition cursor-pointer"
-                    >
-                      <Share2 className="w-4 h-4" />
-                      <span>{t.shareWhatsAppBtn}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleCopyLink}
-                      className="w-full flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-semibold py-2 px-4 rounded-xl text-xs transition cursor-pointer"
-                    >
-                      {copiedLink ? (
-                        <>
-                          <Check className="w-4 h-4 text-emerald-600" />
-                          <span className="text-emerald-700 font-bold">{t.linkCopied}</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-4 h-4 text-slate-500" />
-                          <span>{t.copyDirectLinkBtn}</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
+            {/* Nombre y Código del Hogar */}
+            <form onSubmit={handleSaveSettings} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-muted mb-1">
+                    {t.yourNameLabel}
+                  </label>
+                  <input
+                    type="text"
+                    value={nameInput}
+                    onChange={(e) => setNameInput(e.target.value)}
+                    onBlur={() => setUserName(nameInput)}
+                    placeholder={t.yourNamePlaceholder}
+                    className="w-full min-h-[42px] px-3 rounded-row bg-paper border border-hairline text-sm text-ink focus:bg-surface focus:border-accent"
+                  />
                 </div>
 
-                {/* Unirse al túnel privado de tu pareja */}
-                <form onSubmit={handleJoinTunnel} className="pt-2 border-t border-emerald-200/70 space-y-1.5">
-                  <label className="text-[11px] font-bold text-emerald-900 flex items-center gap-1">
-                    <KeyRound className="w-3.5 h-3.5 text-emerald-700" />
-                    ¿Tu pareja te envió su enlace o código privado? Pégalo aquí:
+                <div>
+                  <label className="block text-xs font-medium text-muted mb-1">
+                    {t.householdCodeLabel}
                   </label>
                   <div className="flex gap-1.5">
                     <input
                       type="text"
-                      value={joinInput}
-                      onChange={(e) => {
-                        setJoinInput(e.target.value);
-                        if (joinError) setJoinError('');
-                      }}
-                      placeholder="https://.../?hogar=...&key=... o HOGAR-XXXX#llave"
-                      className="flex-1 px-3 py-1.5 rounded-xl border border-emerald-200 bg-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      value={codeInput}
+                      onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
+                      placeholder="HOGAR-XXXX"
+                      className="w-full min-h-[42px] px-3 rounded-row bg-paper border border-hairline text-sm font-mono font-semibold uppercase text-ink tabular-nums"
                     />
                     <button
-                      type="submit"
-                      className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition cursor-pointer whitespace-nowrap"
+                      type="button"
+                      onClick={handleGenerateRandomCode}
+                      className="min-h-[42px] px-2.5 rounded-row bg-subtle hover:bg-hairline text-ink text-xs font-medium whitespace-nowrap cursor-pointer"
                     >
-                      Conectar
+                      {t.newCodeBtn}
                     </button>
                   </div>
-                  {joinError && <p className="text-[11px] text-rose-600 font-medium">{joinError}</p>}
-                  {joinSuccess && (
-                    <p className="text-[11px] text-emerald-700 font-bold">
-                      ✓ Conectado al túnel privado de tu pareja.
-                    </p>
-                  )}
-                </form>
+                </div>
               </div>
-            </>
-          ) : (
-            /* Pestaña 2: Cómo instalar en iPhone y Android */
-            <div className="space-y-4">
-              {deferredPrompt && (
-                <div className="bg-emerald-600 text-white p-4 rounded-2xl flex items-center justify-between gap-3 shadow-md">
-                  <div>
-                    <h4 className="font-bold text-sm">{t.installDirectAvailable}</h4>
-                    <p className="text-xs text-emerald-100">
-                      {t.installDirectSubtitle}
-                    </p>
-                  </div>
-                  <button
-                    onClick={handleNativeInstall}
-                    className="bg-white text-emerald-800 font-extrabold px-4 py-2 rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
-                  >
-                    <Download className="w-4 h-4" />
-                    {t.installNowBtn}
-                  </button>
+
+              {(nameInput !== userName || codeInput !== householdCode) && (
+                <button
+                  type="submit"
+                  className="w-full min-h-[44px] rounded-row bg-accent hover:bg-accent-hover text-white font-semibold text-xs cursor-pointer"
+                >
+                  {t.saveAndConnectBtn} &ldquo;{codeInput}&rdquo;
+                </button>
+              )}
+            </form>
+
+            {/* Túnel Privado y QR Local */}
+            <div className="bg-paper border border-hairline rounded-sheet p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-ink inline-flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-accent" strokeWidth={1.75} />
+                  <span>{t.inviteGirlfriendTitle}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyCode}
+                  className="min-h-[32px] text-xs font-mono font-semibold bg-surface px-2.5 py-1 rounded-row border border-hairline text-ink inline-flex items-center gap-1.5 hover:bg-subtle cursor-pointer tabular-nums"
+                >
+                  <span>{householdCode}</span>
+                  {copiedCode ? (
+                    <Check className="w-3.5 h-3.5 text-accent" strokeWidth={2} />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5 text-muted" strokeWidth={1.75} />
+                  )}
+                </button>
+              </div>
+
+              {isLocalhost && (
+                <div className="bg-warning-soft border border-warning-border rounded-row p-2.5 text-xs text-ink flex items-start gap-2">
+                  <Info className="w-4 h-4 text-warning shrink-0 mt-0.5" strokeWidth={1.75} />
+                  <span>{t.localhostNotice}</span>
                 </div>
               )}
 
-              {/* Instrucciones para iPhone (iOS) */}
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-xl">🍎</span>
-                  <div>
-                    <h4 className="font-bold text-sm text-slate-900">
-                      {t.installIosTitle}
-                    </h4>
-                    <p className="text-[11px] text-slate-500">
-                      {t.installIosSubtitle}
-                    </p>
-                  </div>
+              <div className="flex flex-col sm:flex-row items-center gap-4">
+                <div className="bg-surface p-2 rounded-row border border-hairline flex flex-col items-center shrink-0">
+                  {qrDataUrl ? (
+                    <img src={qrDataUrl} alt="QR Code" className="w-32 h-32 rounded-[4px]" />
+                  ) : (
+                    <div className="w-32 h-32 rounded-[4px] bg-subtle flex items-center justify-center text-muted text-xs">
+                      QR...
+                    </div>
+                  )}
+                  <span className="text-[10px] font-medium text-muted mt-1 inline-flex items-center gap-1">
+                    <Lock className="w-3 h-3 text-accent" strokeWidth={1.75} />
+                    {t.scanQrHint}
+                  </span>
                 </div>
-                <ol className="text-xs text-slate-700 space-y-2 pl-5 list-decimal">
-                  <li>{t.installIosStep1}</li>
-                  <li>
-                    {t.installIosStep2}{' '}
-                    <span className="inline-block bg-white border border-slate-300 px-1.5 py-0.5 rounded text-[10px] font-mono">
-                      ⬆️
-                    </span>
-                  </li>
-                  <li>{t.installIosStep3}</li>
-                  <li>{t.installIosStep4}</li>
-                </ol>
+
+                <div className="flex-1 w-full space-y-2">
+                  <p className="text-[11px] text-muted leading-relaxed">
+                    Túnel privado cifrado: cualquiera que abra la web sin este QR o enlace entra a su propio espacio aislado.
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={handleShareWhatsApp}
+                    className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-accent hover:bg-accent-hover text-white font-semibold px-4 rounded-row text-xs cursor-pointer"
+                  >
+                    <Share2 className="w-4 h-4" strokeWidth={1.75} />
+                    <span>{t.shareWhatsAppBtn}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyLink}
+                    className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-surface hover:bg-subtle text-ink border border-hairline font-medium px-4 rounded-row text-xs cursor-pointer"
+                  >
+                    {copiedLink ? (
+                      <>
+                        <Check className="w-4 h-4 text-accent" strokeWidth={2} />
+                        <span className="text-accent font-semibold">{t.linkCopied}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4 text-muted" strokeWidth={1.75} />
+                        <span>{t.copyDirectLinkBtn}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
-              {/* Instrucciones para Android */}
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
-                <div className="flex items-center gap-2">
-                  <span className="text-xl">🤖</span>
-                  <div>
-                    <h4 className="font-bold text-sm text-slate-900">
-                      {t.installAndroidTitle}
-                    </h4>
-                    <p className="text-[11px] text-slate-500">
-                      {t.installAndroidSubtitle}
-                    </p>
-                  </div>
+              {/* Unirse al túnel privado */}
+              <form onSubmit={handleJoinTunnel} className="pt-3 border-t border-hairline space-y-2">
+                <label className="text-[11px] font-medium text-ink flex items-center gap-1.5">
+                  <KeyRound className="w-3.5 h-3.5 text-accent" strokeWidth={1.75} />
+                  <span>¿Tu pareja te envió su enlace o código privado? Pégalo aquí:</span>
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={joinInput}
+                    onChange={(e) => {
+                      setJoinInput(e.target.value);
+                      if (joinError) setJoinError('');
+                    }}
+                    placeholder="https://.../?hogar=...&key=... o HOGAR-XXXX#llave"
+                    className="flex-1 min-h-[42px] px-3 rounded-row border border-hairline bg-surface text-xs font-mono text-ink"
+                  />
+                  <button
+                    type="submit"
+                    className="min-h-[42px] px-3.5 rounded-row bg-ink hover:bg-ink/90 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    Conectar
+                  </button>
                 </div>
-                <ol className="text-xs text-slate-700 space-y-2 pl-5 list-decimal">
-                  <li>{t.installAndroidStep1}</li>
-                  <li>{t.installAndroidStep2}</li>
-                  <li>{t.installAndroidStep3}</li>
-                </ol>
-              </div>
+                {joinError && <p className="text-[11px] text-danger font-medium">{joinError}</p>}
+                {joinSuccess && (
+                  <p className="text-[11px] text-accent font-semibold">
+                    Conectado al túnel privado de tu pareja.
+                  </p>
+                )}
+              </form>
             </div>
-          )}
-        </div>
+          </>
+        ) : (
+          <div className="space-y-3">
+            {deferredPrompt && (
+              <div className="bg-accent-soft border border-accent-border text-ink p-3.5 rounded-sheet flex items-center justify-between gap-3">
+                <div>
+                  <h4 className="font-semibold text-sm">{t.installDirectAvailable}</h4>
+                  <p className="text-xs text-muted">{t.installDirectSubtitle}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleNativeInstall}
+                  className="min-h-[44px] bg-accent hover:bg-accent-hover text-white font-semibold px-4 rounded-row text-xs inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Download className="w-4 h-4" strokeWidth={1.75} />
+                  <span>{t.installNowBtn}</span>
+                </button>
+              </div>
+            )}
+
+            <div className="bg-paper border border-hairline rounded-sheet p-4 space-y-2">
+              <div className="flex items-center gap-2">
+                <Smartphone className="w-4 h-4 text-accent" strokeWidth={1.75} />
+                <div>
+                  <h4 className="font-semibold text-sm text-ink">{t.installIosTitle}</h4>
+                  <p className="text-[11px] text-muted">{t.installIosSubtitle}</p>
+                </div>
+              </div>
+              <ol className="text-xs text-ink/85 space-y-1.5 pl-5 list-decimal">
+                <li>{t.installIosStep1}</li>
+                <li>{t.installIosStep2}</li>
+                <li>{t.installIosStep3}</li>
+                <li>{t.installIosStep4}</li>
+              </ol>
+            </div>
+
+            <div className="bg-paper border border-hairline rounded-sheet p-4 space-y-2">
+              <div className="flex items-center gap-2">
+                <Smartphone className="w-4 h-4 text-accent" strokeWidth={1.75} />
+                <div>
+                  <h4 className="font-semibold text-sm text-ink">{t.installAndroidTitle}</h4>
+                  <p className="text-[11px] text-muted">{t.installAndroidSubtitle}</p>
+                </div>
+              </div>
+              <ol className="text-xs text-ink/85 space-y-1.5 pl-5 list-decimal">
+                <li>{t.installAndroidStep1}</li>
+                <li>{t.installAndroidStep2}</li>
+                <li>{t.installAndroidStep3}</li>
+              </ol>
+            </div>
+          </div>
+        )}
       </div>
-    </div>
+    </BottomSheet>
   );
 };

@@ -1,6 +1,7 @@
 import React from 'react';
-import { ShieldCheck, Lock, Smartphone, EyeOff, Server, Trash2, X } from 'lucide-react';
+import { Lock, Smartphone, EyeOff, Server, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { BottomSheet } from './ui/BottomSheet';
 
 interface PrivacyPolicyModalProps {
   isOpen: boolean;
@@ -12,42 +13,29 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ isOpen, 
 
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-100 overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-200">
-        {/* Cabecera */}
-        <div className="bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-700 p-5 text-white flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-white/20 rounded-2xl backdrop-blur-sm">
-              <ShieldCheck className="w-6 h-6 text-emerald-200" />
-            </div>
-            <div>
-              <h3 className="font-extrabold text-lg leading-tight">
-                {language === 'pl'
-                  ? 'Polityka Prywatności & Ochrona Danych (RODO)'
-                  : language === 'es'
-                  ? 'Política de Privacidad y Protección de Datos (RGPD)'
-                  : 'Privacy Policy & Data Protection (GDPR)'}
-              </h3>
-              <p className="text-emerald-100 text-xs">
-                {language === 'pl'
-                  ? 'ComprAI • Bezpieczne i lokalne przetwarzanie danych na Twoim telefonie'
-                  : language === 'es'
-                  ? 'ComprAI • Procesamiento seguro y local en tu propio dispositivo'
-                  : 'ComprAI • Secure, on-device data processing on your smartphone'}
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white font-bold transition cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+  const title =
+    language === 'pl'
+      ? 'Polityka Prywatności & Ochrona Danych (RODO)'
+      : language === 'es'
+      ? 'Política de Privacidad y Protección de Datos (RGPD)'
+      : 'Privacy Policy & Data Protection (GDPR)';
 
-        {/* Contenido según idioma */}
-        <div className="p-5 sm:p-6 space-y-4 max-h-[75vh] overflow-y-auto text-xs text-slate-600 leading-relaxed">
+  const subtitle =
+    language === 'pl'
+      ? 'ComprAI · Bezpieczne i lokalne przetwarzanie danych na Twoim telefonie'
+      : language === 'es'
+      ? 'ComprAI · Procesamiento seguro y local en tu propio dispositivo'
+      : 'ComprAI · Secure, on-device data processing on your smartphone';
+
+  return (
+    <BottomSheet
+      isOpen={isOpen}
+      onClose={onClose}
+      title={title}
+      subtitle={subtitle}
+      maxWidthClass="sm:max-w-2xl"
+    >
+      <div className="p-5 space-y-4 text-xs text-muted leading-relaxed">
           {language === 'pl' ? (
             <>
               <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3.5 text-emerald-900 flex items-start gap-2.5">
@@ -229,15 +217,15 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ isOpen, 
         </div>
 
         {/* Botón de cierre */}
-        <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end">
+        <div className="p-4 bg-paper border-t border-hairline flex justify-end">
           <button
+            type="button"
             onClick={onClose}
-            className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-sm transition cursor-pointer"
+            className="min-h-[44px] px-5 py-2.5 rounded-row bg-accent hover:bg-accent-hover text-white font-semibold text-xs transition-colors duration-150 cursor-pointer"
           >
             {language === 'pl' ? 'Rozumiem i akceptuję' : language === 'es' ? 'Entendido y Aceptar' : 'Understood and Close'}
           </button>
         </div>
-      </div>
-    </div>
+    </BottomSheet>
   );
 };

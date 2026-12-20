@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Sparkles, Megaphone, X } from 'lucide-react';
+import { Megaphone, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 const ADSENSE_CLIENT_ID = 'ca-pub-1165320002460420';
@@ -49,9 +49,7 @@ const AdSenseSlot: React.FC<AdSenseSlotProps> = ({
 };
 
 /**
- * Componente de espacio publicitario inferior conectado a Google AdSense (ca-pub-1165320002460420).
- * - Si se configura VITE_ADSENSE_SLOT_ID en Render/entorno, renderiza el bloque <ins class="adsbygoogle"> oficial.
- * - Si aún no hay Slot ID manual, mantiene el espacio inferior limpio mientras Google Auto Ads gestiona los anuncios.
+ * Espacio publicitario inferior discreto conectado a Google AdSense (ca-pub-1165320002460420).
  */
 export const BottomAdBanner: React.FC = () => {
   const { t } = useApp();
@@ -59,13 +57,14 @@ export const BottomAdBanner: React.FC = () => {
 
   if (minimized) {
     return (
-      <div className="fixed bottom-16 sm:bottom-4 right-4 z-30">
+      <div className="fixed bottom-[72px] sm:bottom-4 right-4 z-30 safe-bottom">
         <button
+          type="button"
           onClick={() => setMinimized(false)}
-          className="bg-slate-900/85 hover:bg-slate-900 text-white text-[10px] font-semibold py-1 px-2.5 rounded-full shadow-lg backdrop-blur flex items-center gap-1.5 transition cursor-pointer border border-slate-700/50"
+          className="min-h-[36px] bg-surface hover:bg-subtle text-muted hover:text-ink text-[11px] font-medium py-1 px-2.5 rounded-full border border-hairline flex items-center gap-1.5 transition-colors duration-150 cursor-pointer"
           title={t.adTitle}
         >
-          <Megaphone className="w-3 h-3 text-amber-400" />
+          <Megaphone className="w-3.5 h-3.5 text-accent" strokeWidth={1.75} />
           <span>{t.adBadge}</span>
         </button>
       </div>
@@ -74,115 +73,90 @@ export const BottomAdBanner: React.FC = () => {
 
   return (
     <>
-      {/* 1. Versión Móvil: Anclada justo encima de la barra de navegación inferior (sm:hidden) */}
-      <div className="sm:hidden fixed bottom-[57px] left-0 right-0 z-30 px-2 pointer-events-none">
-        <div className="max-w-md mx-auto pointer-events-auto bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white rounded-xl shadow-xl border border-slate-700/60 p-2 animate-fadeIn backdrop-blur-md">
+      {/* 1. Versión Móvil encima de la barra inferior */}
+      <div className="sm:hidden fixed bottom-[65px] left-0 right-0 z-30 px-3 pointer-events-none safe-bottom">
+        <div className="max-w-md mx-auto pointer-events-auto bg-surface/95 backdrop-blur-md text-ink rounded-row border border-hairline px-3 py-1.5">
           {ADSENSE_SLOT_ID ? (
-            <div className="relative">
+            <div>
               <div className="flex items-center justify-between mb-1">
-                <span className="text-[9px] uppercase tracking-wider font-extrabold px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 leading-none">
+                <span className="text-[10px] uppercase tracking-wider font-semibold text-muted">
                   {t.adBadge}
                 </span>
                 <button
+                  type="button"
                   onClick={() => setMinimized(true)}
-                  className="text-slate-400 hover:text-white p-0.5 rounded-md hover:bg-slate-800 transition cursor-pointer"
+                  className="min-w-[32px] min-h-[32px] -mr-1.5 flex items-center justify-center text-muted hover:text-ink rounded-row transition-colors duration-150 cursor-pointer"
                   aria-label="Cerrar anuncio"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-3.5 h-3.5" strokeWidth={1.75} />
                 </button>
               </div>
-              <div className="min-h-[50px] overflow-hidden rounded-lg bg-white/5">
+              <div className="min-h-[50px] overflow-hidden rounded-[6px] bg-subtle/60">
                 <AdSenseSlot slotId={ADSENSE_SLOT_ID} format="horizontal" />
               </div>
             </div>
           ) : (
-            <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0 flex-1">
-                <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
-                  <Sparkles className="w-4 h-4 text-emerald-400" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[9px] uppercase tracking-wider font-extrabold px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 leading-none">
-                      {t.adBadge}
-                    </span>
-                    <span className="text-[10px] text-slate-300 font-medium truncate">
-                      Google AdSense
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-white font-medium truncate mt-0.5">
-                    {t.adSamplePromo}
-                  </p>
-                </div>
+                <span className="text-[9px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded bg-subtle text-muted border border-hairline shrink-0">
+                  {t.adBadge}
+                </span>
+                <p className="text-[11px] text-muted truncate">
+                  {t.adSamplePromo}
+                </p>
               </div>
               <button
+                type="button"
                 onClick={() => setMinimized(true)}
-                className="text-slate-400 hover:text-white p-1 rounded-md hover:bg-slate-800 transition cursor-pointer shrink-0"
+                className="min-w-[36px] min-h-[36px] -mr-1 flex items-center justify-center text-muted hover:text-ink rounded-row transition-colors duration-150 cursor-pointer shrink-0"
                 aria-label="Cerrar anuncio"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-3.5 h-3.5" strokeWidth={1.75} />
               </button>
             </div>
           )}
         </div>
       </div>
 
-      {/* 2. Versión Escritorio / Tablet: Banner horizontal centrado (hidden sm:block) */}
-      <aside
-        aria-label={t.adTitle}
-        className="hidden sm:block max-w-4xl mx-auto px-4 my-6"
-      >
-        <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white rounded-2xl p-4 shadow-md border border-slate-700/60">
+      {/* 2. Versión Escritorio */}
+      <aside aria-label={t.adTitle} className="hidden sm:block max-w-3xl mx-auto w-full px-4 my-4">
+        <div className="bg-surface text-ink rounded-row px-4 py-3 border border-hairline">
           {ADSENSE_SLOT_ID ? (
             <div>
               <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] uppercase tracking-wider font-extrabold px-1.5 py-0.5 rounded bg-amber-400 text-slate-950">
-                    {t.adBadge}
-                  </span>
-                  <span className="text-xs text-slate-300 font-medium">
-                    Google AdSense
-                  </span>
-                </div>
+                <span className="text-[10px] uppercase tracking-wider font-semibold text-muted">
+                  {t.adBadge} · Google AdSense
+                </span>
                 <button
+                  type="button"
                   onClick={() => setMinimized(true)}
-                  className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition cursor-pointer"
+                  className="p-1 text-muted hover:text-ink rounded-row hover:bg-subtle transition-colors duration-150 cursor-pointer"
                   title="Ocultar"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-4 h-4" strokeWidth={1.75} />
                 </button>
               </div>
-              <div className="min-h-[90px] overflow-hidden rounded-xl bg-white/5">
+              <div className="min-h-[90px] overflow-hidden rounded-[6px] bg-subtle/60">
                 <AdSenseSlot slotId={ADSENSE_SLOT_ID} format="horizontal" />
               </div>
             </div>
           ) : (
             <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center shadow-inner shrink-0">
-                  <Megaphone className="w-5 h-5 text-slate-950" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] uppercase tracking-wider font-extrabold px-1.5 py-0.5 rounded bg-amber-400 text-slate-950">
-                      {t.adBadge}
-                    </span>
-                    <span className="text-xs text-slate-300 font-medium">
-                      Google AdSense · {ADSENSE_CLIENT_ID}
-                    </span>
-                  </div>
-                  <p className="text-sm font-semibold text-white mt-0.5">
-                    {t.adSamplePromo}
-                  </p>
-                </div>
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded bg-subtle text-muted border border-hairline shrink-0">
+                  {t.adBadge}
+                </span>
+                <p className="text-xs text-muted truncate">
+                  {t.adSamplePromo}
+                </p>
               </div>
-
               <button
+                type="button"
                 onClick={() => setMinimized(true)}
-                className="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition cursor-pointer shrink-0"
+                className="p-1.5 text-muted hover:text-ink rounded-row hover:bg-subtle transition-colors duration-150 cursor-pointer shrink-0"
                 title="Ocultar"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" strokeWidth={1.75} />
               </button>
             </div>
           )}

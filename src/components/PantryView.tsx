@@ -1,48 +1,39 @@
-import React, { useState } from 'react';
-import { 
-  Package, 
-  AlertTriangle, 
-  Clock, 
-  Calendar, 
-  CheckCircle2, 
-  Trash2, 
-  Plus, 
-  Search, 
-  Snowflake, 
-  Refrigerator, 
+import React, { useMemo, useState } from 'react';
+import {
+  Package,
+  AlertTriangle,
+  Clock,
+  CheckCircle2,
+  Trash2,
+  Plus,
+  Minus,
+  Search,
+  Snowflake,
+  Refrigerator,
   ShoppingBag,
   LayoutGrid,
   List,
   ArrowLeft,
   X,
   ChevronRight,
-  Filter,
+  Store,
+  ScanLine,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { CATEGORIES, getExpirationStatus, calculateExpirationDate } from '../data/shelfLifeRules';
 import { StorageLocation, ExpirationStatus, PantryItem } from '../types';
-
-const CATEGORY_EMOJIS: Record<string, string> = {
-  frutas_verduras: '🍏',
-  carnes_aves: '🥩',
-  pescados_mariscos: '🐟',
-  lacteos_huevos: '🥛',
-  embutidos_quesos: '🧀',
-  panaderia_pasteleria: '🥖',
-  despensa_conservas: '🥫',
-  congelados: '🧊',
-  bebidas: '🧃',
-  limpieza_hogar: '🧼',
-  otros: '🏷️',
-};
+import { CategoryIcon } from './ui/CategoryIcon';
+import { BottomSheet } from './ui/BottomSheet';
 
 export const PantryView: React.FC = () => {
-  const { 
-    pantryItems, 
-    markPantryItemConsumed, 
-    removePantryItem, 
+  const {
+    pantryItems,
+    markPantryItemConsumed,
+    removePantryItem,
+    updatePantryItem,
     readdPantryItemToShopping,
     addPantryItem,
+    setActiveTab,
     stats,
     t,
     getCategoryName,
@@ -50,806 +41,680 @@ export const PantryView: React.FC = () => {
     language,
   } = useApp();
 
-  // Modo de visualización: 'gallery' (por categorías visuales) o 'list' (lista plana)
   const [viewMode, setViewMode] = useState<'gallery' | 'list'>('gallery');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
-
-  // Filtros de Ubicación y Estado de Caducidad (se mantienen intactos según pedido)
   const [locationFilter, setLocationFilter] = useState<'all' | StorageLocation>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | ExpirationStatus>('all');
-
-  // Buscador instantáneo para encontrar cualquier alimento (ej: arveja, maíz, leche...)
   const [searchQuery, setSearchQuery] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
 
-  // Manual Add Form State
-  const [newTitle, setNewTitle] = useState('');
-  const [newCategory, setNewCategory] = useState('frutas_verduras');
-  const [newLocation, setNewLocation] = useState<StorageLocation>('fridge');
-  const [newDays, setNewDays] = useState(5);
-  const [newQuantity, setNewQuantity] = useState(1);
+  const [newName, setNewName] = useState('');
+  const [newCat, setNewCat] = useState('frutas_verduras');
+  const [newLoc, setNewLoc] = useState<StorageLocation>('fridge');
+  const [newQty, setNewQty] = useState(1);
   const [newUnit, setNewUnit] = useState(language === 'pl' ? 'szt' : 'ud');
+  const [newDays, setNewDays] = useState(7);
 
-  // Filtrar activos (no consumidos)
-  const activeItems = pantryItems.filter((i) => !i.consumed);
+  const activeItems = useMemo(() => pantryItems.filter((i) => !i.consumed), [pantryItems]);
 
-  // Filtrado según ubicación y estado
-  const baseFilteredItems = activeItems.filter((item) => {
-    const matchesLoc = locationFilter === 'all' || item.location === locationFilter;
-    const { status } = getExpirationStatus(item.expirationDate);
-    const matchesStatus = statusFilter === 'all' || status === statusFilter;
-    return matchesLoc && matchesStatus;
-  });
+  const baseFilteredItems = useMemo(() => {
+    return activeItems.filter((item) => {
+      const matchesLoc = locationFilter === 'all' || item.location === locationFilter;
+      const { status } = getExpirationStatus(item.expirationDate);
+      const matchesStatus = statusFilter === 'all' || status === statusFilter;
+      return matchesLoc && matchesStatus;
+    });
+  }, [activeItems, locationFilter, statusFilter]);
 
-  // Si hay búsqueda activa, filtrar por texto en toda la despensa
   const isSearching = searchQuery.trim().length > 0;
   const searchNormalized = searchQuery.trim().toLowerCase();
 
-  const searchFilteredItems = baseFilteredItems.filter((item) => {
-    const localizedName = getProductName(item).toLowerCase();
-    const nameMatch =
-      localizedName.includes(searchNormalized) ||
-      item.name.toLowerCase().includes(searchNormalized) ||
-      (item.rawName?.toLowerCase().includes(searchNormalized) ?? false);
-    const catNameMatch = getCategoryName(item.categoryId).toLowerCase().includes(searchNormalized);
-    const storeMatch = item.sourceReceiptStore?.toLowerCase().includes(searchNormalized);
-    return nameMatch || catNameMatch || storeMatch;
-  });
+  const searchFilteredItems = useMemo(() => {
+    if (!isSearching) return baseFilteredItems;
+    return baseFilteredItems.filter((item) => {
+      const localizedName = getProductName(item).toLowerCase();
+      const nameMatch =
+        localizedName.includes(searchNormalized) ||
+        item.name.toLowerCase().includes(searchNormalized) ||
+        (item.rawName?.toLowerCase().includes(searchNormalized) ?? false);
+      const catNameMatch = getCategoryName(item.categoryId)
+        .toLowerCase()
+        .includes(searchNormalized);
+      const storeMatch = item.sourceReceiptStore?.toLowerCase().includes(searchNormalized);
+      return nameMatch || catNameMatch || storeMatch;
+    });
+  }, [baseFilteredItems, isSearching, searchNormalized, getProductName, getCategoryName]);
 
-  // Si se seleccionó una categoría específica en la galería
-  const categoryScopedItems = selectedCategoryId
-    ? baseFilteredItems.filter((item) => item.categoryId === selectedCategoryId)
-    : baseFilteredItems;
+  const categoryScopedItems = useMemo(() => {
+    return selectedCategoryId
+      ? baseFilteredItems.filter((item) => item.categoryId === selectedCategoryId)
+      : baseFilteredItems;
+  }, [baseFilteredItems, selectedCategoryId]);
 
-  // Lista final a renderizar
   const displayedItems = isSearching
     ? searchFilteredItems
     : selectedCategoryId
     ? categoryScopedItems
     : baseFilteredItems;
 
-  // Ordenar por caducidad (urgentes primero)
-  const sortedItems = [...displayedItems].sort((a, b) => {
-    return new Date(a.expirationDate).getTime() - new Date(b.expirationDate).getTime();
-  });
+  const sortedItems = useMemo(() => {
+    return [...displayedItems].sort(
+      (a, b) => new Date(a.expirationDate).getTime() - new Date(b.expirationDate).getTime()
+    );
+  }, [displayedItems]);
 
-  const handleManualAdd = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTitle.trim()) return;
+  const categoryGalleryGroups = useMemo(() => {
+    return Object.values(CATEGORIES)
+      .map((cat) => {
+        const catItems = baseFilteredItems.filter((i) => i.categoryId === cat.id);
+        let expiredCount = 0;
+        let warningCount = 0;
 
-    const todayStr = new Date().toISOString().split('T')[0];
-    const expDate = calculateExpirationDate(todayStr, newDays);
+        catItems.forEach((item) => {
+          const { status } = getExpirationStatus(item.expirationDate);
+          if (status === 'expired') expiredCount++;
+          else if (status === 'warning') warningCount++;
+        });
 
-    addPantryItem({
-      name: newTitle.trim(),
-      categoryId: newCategory,
-      location: newLocation,
-      quantity: newQuantity,
-      unit: newUnit,
-      purchaseDate: todayStr,
-      expirationDate: expDate,
-    });
-
-    setNewTitle('');
-    setShowAddModal(false);
-  };
-
-  const getLocalizedExpLabel = (expDate: string) => {
-    const { status, daysRemaining } = getExpirationStatus(expDate);
-    if (status === 'expired') {
-      return {
-        status,
-        label: t.expiredDaysAgo.replace('{DAYS}', String(Math.abs(daysRemaining))),
-      };
-    } else if (daysRemaining === 0) {
-      return {
-        status,
-        label: t.expiresToday,
-      };
-    } else if (daysRemaining <= 3) {
-      return {
-        status,
-        label: t.expiresInDays.replace('{DAYS}', String(daysRemaining)),
-      };
-    } else {
-      return {
-        status,
-        label: t.goodForDays.replace('{DAYS}', String(daysRemaining)),
-      };
-    }
-  };
+        return {
+          cat,
+          items: catItems,
+          count: catItems.length,
+          expiredCount,
+          warningCount,
+        };
+      })
+      .filter((group) => group.count > 0)
+      .sort((a, b) => b.count - a.count);
+  }, [baseFilteredItems]);
 
   const getLocationBadge = (loc: StorageLocation) => {
     switch (loc) {
       case 'fridge':
-        return (
-          <span className="flex items-center gap-1 text-[11px] font-semibold bg-sky-50 text-sky-700 px-2 py-0.5 rounded-md border border-sky-200">
-            <Refrigerator className="w-3 h-3 text-sky-500" />
-            {t.locationFridge}
-          </span>
-        );
+        return {
+          icon: <Refrigerator className="w-3 h-3" strokeWidth={1.75} />,
+          label: t.locationFridge,
+        };
       case 'freezer':
-        return (
-          <span className="flex items-center gap-1 text-[11px] font-semibold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-md border border-indigo-200">
-            <Snowflake className="w-3 h-3 text-indigo-500" />
-            {t.locationFreezer}
-          </span>
-        );
-      case 'pantry':
+        return {
+          icon: <Snowflake className="w-3 h-3" strokeWidth={1.75} />,
+          label: t.locationFreezer,
+        };
       default:
-        return (
-          <span className="flex items-center gap-1 text-[11px] font-semibold bg-amber-50 text-amber-700 px-2 py-0.5 rounded-md border border-amber-200">
-            <Package className="w-3 h-3 text-amber-500" />
-            {t.locationPantry}
-          </span>
-        );
+        return {
+          icon: <ShoppingBag className="w-3 h-3" strokeWidth={1.75} />,
+          label: t.locationPantry,
+        };
     }
   };
 
-  return (
-    <div className="space-y-6">
-      {/* 1. Alerta de Caducidad Crítica */}
-      {(stats.pantryExpired > 0 || stats.pantryExpiringSoon > 0) && (
-        <div className="bg-gradient-to-r from-amber-500 via-rose-500 to-rose-600 rounded-2xl p-4 sm:p-5 text-white shadow-lg shadow-rose-900/10 flex items-start gap-4">
-          <div className="p-2 bg-white/20 rounded-xl backdrop-blur-sm">
-            <AlertTriangle className="w-6 h-6 text-white" />
+  const handleAdjustQuantity = (item: PantryItem, delta: number) => {
+    const nextQty = Math.round((item.quantity + delta) * 100) / 100;
+    if (nextQty <= 0) {
+      markPantryItemConsumed(item.id);
+      return;
+    }
+    updatePantryItem(item.id, { quantity: nextQty });
+  };
+
+  const handleManualAdd = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    const todayStr = new Date().toISOString().split('T')[0];
+
+    addPantryItem({
+      name: newName.trim(),
+      categoryId: newCat,
+      location: newLoc,
+      quantity: newQty,
+      unit: newUnit,
+      purchaseDate: todayStr,
+      expirationDate: calculateExpirationDate(todayStr, newDays),
+    });
+
+    setNewName('');
+    setNewQty(1);
+    setShowAddModal(false);
+  };
+
+  const renderPantryRow = (item: PantryItem) => {
+    const exp = getExpirationStatus(item.expirationDate);
+    const loc = getLocationBadge(item.location);
+    const isLowStock = item.quantity <= 1;
+
+    const statusBadgeClass =
+      exp.status === 'expired'
+        ? 'bg-danger-soft text-danger border-danger-border'
+        : exp.status === 'warning'
+        ? 'bg-warning-soft text-warning border-warning-border'
+        : 'bg-accent-soft text-accent border-accent-border';
+
+    const displayExpLabel =
+      exp.status === 'expired'
+        ? t.expiredDaysAgo.replace('{DAYS}', String(Math.abs(exp.daysRemaining)))
+        : exp.daysRemaining === 0
+        ? t.expiresToday
+        : exp.daysRemaining <= 3
+        ? t.expiresInDays.replace('{DAYS}', String(exp.daysRemaining))
+        : t.goodForDays.replace('{DAYS}', String(exp.daysRemaining));
+
+    return (
+      <div
+        key={item.id}
+        className="px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-subtle/40 transition-colors duration-150"
+      >
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h4 className="text-[14px] font-semibold text-ink leading-snug">
+              {getProductName(item)}
+            </h4>
+
+            <span
+              className={`text-[11px] font-medium px-2 py-0.5 rounded-full border inline-flex items-center gap-1 tabular-nums ${statusBadgeClass}`}
+            >
+              <Clock className="w-3 h-3" strokeWidth={1.75} />
+              <span>{displayExpLabel}</span>
+            </span>
+
+            {isLowStock && (
+              <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-subtle text-muted border border-hairline">
+                {t.pantryLowStock}
+              </span>
+            )}
           </div>
-          <div className="flex-1">
-            <h3 className="font-bold text-base sm:text-lg">{t.pantryUrgentBannerTitle}</h3>
-            <p className="text-white/90 text-sm mt-0.5">
-              {t.pantryUrgentBannerText}
+
+          <div className="flex items-center gap-2.5 flex-wrap text-[11px] text-muted tabular-nums">
+            <span className="inline-flex items-center gap-1">
+              {loc.icon}
+              {loc.label}
+            </span>
+            <span>· {getCategoryName(item.categoryId)}</span>
+            <span>
+              · {t.limitDate} {item.expirationDate}
+            </span>
+            {item.sourceReceiptStore && (
+              <span className="inline-flex items-center gap-1 text-ink/80">
+                · <Store className="w-3 h-3" strokeWidth={1.75} />
+                {item.sourceReceiptStore}
+              </span>
+            )}
+            {typeof item.price === 'number' && item.price > 0 && (
+              <span className="font-medium text-ink">· {item.price.toFixed(2)} zł</span>
+            )}
+          </div>
+        </div>
+
+        {/* Controles cómodos: Stepper - / + y acciones */}
+        <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0">
+          <div className="inline-flex items-center bg-paper border border-hairline rounded-row overflow-hidden">
+            <button
+              type="button"
+              onClick={() => handleAdjustQuantity(item, -1)}
+              className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center text-muted hover:text-ink hover:bg-subtle active:scale-[0.95] transition-colors duration-150 cursor-pointer"
+              aria-label="Restar cantidad"
+            >
+              <Minus className="w-3.5 h-3.5" strokeWidth={2} />
+            </button>
+            <span className="px-2 text-xs font-semibold text-ink tabular-nums min-w-[54px] text-center">
+              {item.quantity} {item.unit}
+            </span>
+            <button
+              type="button"
+              onClick={() => handleAdjustQuantity(item, 1)}
+              className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center text-muted hover:text-ink hover:bg-subtle active:scale-[0.95] transition-colors duration-150 cursor-pointer"
+              aria-label="Sumar cantidad"
+            >
+              <Plus className="w-3.5 h-3.5" strokeWidth={2} />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => markPantryItemConsumed(item.id)}
+            className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] px-2 flex items-center justify-center gap-1 rounded-row bg-accent-soft text-accent hover:bg-accent hover:text-white text-xs font-semibold active:scale-[0.97] transition-colors duration-150 cursor-pointer"
+            title={t.actionConsumed}
+            aria-label={t.actionConsumed}
+          >
+            <CheckCircle2 className="w-4 h-4" strokeWidth={1.75} />
+            <span className="hidden md:inline">{t.actionConsumed}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => readdPantryItemToShopping(item)}
+            className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center rounded-row border border-hairline bg-surface text-muted hover:text-ink hover:bg-subtle active:scale-[0.97] transition-colors duration-150 cursor-pointer"
+            title={t.actionRestock}
+            aria-label={t.actionRestock}
+          >
+            <Plus className="w-4 h-4" strokeWidth={1.75} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => removePantryItem(item.id)}
+            className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center rounded-row text-muted/70 hover:text-danger hover:bg-danger-soft active:scale-[0.97] transition-colors duration-150 cursor-pointer"
+            title={t.deleteItem}
+            aria-label={t.deleteItem}
+          >
+            <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Cabecera limpia */}
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-ink">
+            {t.pantryTitle}
+          </h1>
+          <p className="text-xs text-muted mt-0.5 tabular-nums">
+            {t.pantryItemsCountLabel.replace('{COUNT}', String(stats.pantryTotal))}
+            {stats.pantryExpiringSoon + stats.pantryExpired > 0 && (
+              <>
+                {' · '}
+                <span className="text-warning font-medium">
+                  {stats.pantryExpiringSoon + stats.pantryExpired} {t.statusWarning.toLowerCase()}
+                </span>
+              </>
+            )}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowAddModal(true)}
+          className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-row bg-accent hover:bg-accent-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 active:scale-[0.98] transition-colors duration-150 cursor-pointer shrink-0"
+        >
+          <Plus className="w-4 h-4" strokeWidth={2} />
+          <span>{t.addToPantryBtn}</span>
+        </button>
+      </div>
+
+      {/* Aviso discreto solo si hay caducados o por caducar */}
+      {(stats.pantryExpired > 0 || stats.pantryExpiringSoon > 0) && (
+        <div className="bg-warning-soft border border-warning-border rounded-row px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-warning shrink-0" strokeWidth={1.75} />
+            <p className="text-xs text-ink truncate">
+              <strong className="font-semibold">{t.pantryUrgentBannerTitle}:</strong>{' '}
+              <span className="tabular-nums">
+                {t.pantryItemsCountLabel.replace(
+                  '{COUNT}',
+                  String(stats.pantryExpired + stats.pantryExpiringSoon)
+                )}
+              </span>
             </p>
           </div>
           <button
+            type="button"
             onClick={() => {
               setStatusFilter(stats.pantryExpired > 0 ? 'expired' : 'warning');
               setSelectedCategoryId(null);
+              setViewMode('list');
             }}
-            className="hidden sm:inline-flex bg-white text-rose-700 font-bold px-3 py-1.5 rounded-xl text-xs hover:bg-rose-50 transition cursor-pointer"
+            className="min-h-[34px] px-2.5 rounded-[6px] bg-surface border border-warning-border text-xs font-semibold text-warning hover:bg-paper transition-colors duration-150 cursor-pointer shrink-0"
           >
             {t.viewUrgentBtn}
           </button>
         </div>
       )}
 
-      {/* 2. Cabecera con Botón de Añadir */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <span>{t.pantryTitle}</span>
-            <span className="text-xs bg-slate-100 text-slate-700 font-semibold px-2 py-0.5 rounded-full">
-              {activeItems.length}
-            </span>
-          </h2>
-          <p className="text-xs text-slate-500">
-            {t.pantrySubtitle}
-          </p>
-        </div>
-
-        <button
-          onClick={() => {
-            if (selectedCategoryId) {
-              setNewCategory(selectedCategoryId);
-            }
-            setShowAddModal(true);
-          }}
-          className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4 py-2 rounded-xl text-sm shadow-sm transition cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{t.addToPantryBtn}</span>
-        </button>
-      </div>
-
-      {/* 3. Filtros de Ubicación y Estado (Mantenidos intactos según solicitud) */}
-      <div className="space-y-3 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
-        {/* Filtros Ubicación */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin">
-          <span className="text-xs font-bold text-slate-400 uppercase tracking-wider mr-1">
-            {t.locationLabel}
-          </span>
-          <button
-            onClick={() => setLocationFilter('all')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-              locationFilter === 'all'
-                ? 'bg-slate-900 text-white'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            {t.locationAll} ({activeItems.length})
-          </button>
-          <button
-            onClick={() => setLocationFilter('fridge')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-              locationFilter === 'fridge'
-                ? 'bg-sky-600 text-white'
-                : 'bg-sky-50 text-sky-700 hover:bg-sky-100'
-            }`}
-          >
-            <Refrigerator className="w-3.5 h-3.5" />
-            {t.locationFridge} ({activeItems.filter((i) => i.location === 'fridge').length})
-          </button>
-          <button
-            onClick={() => setLocationFilter('freezer')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-              locationFilter === 'freezer'
-                ? 'bg-indigo-600 text-white'
-                : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
-            }`}
-          >
-            <Snowflake className="w-3.5 h-3.5" />
-            {t.locationFreezer} ({activeItems.filter((i) => i.location === 'freezer').length})
-          </button>
-          <button
-            onClick={() => setLocationFilter('pantry')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-              locationFilter === 'pantry'
-                ? 'bg-amber-600 text-white'
-                : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
-            }`}
-          >
-            <Package className="w-3.5 h-3.5" />
-            {t.locationPantry} ({activeItems.filter((i) => i.location === 'pantry').length})
-          </button>
-        </div>
-
-        {/* Filtros Estado de Caducidad */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pt-2 border-t border-slate-100">
-          <span className="text-xs font-bold text-slate-400 uppercase tracking-wider mr-1">
-            {t.statusLabel}
-          </span>
-          <button
-            onClick={() => setStatusFilter('all')}
-            className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
-              statusFilter === 'all'
-                ? 'bg-slate-200 text-slate-800'
-                : 'text-slate-500 hover:bg-slate-100'
-            }`}
-          >
-            {t.statusAll}
-          </button>
-          <button
-            onClick={() => setStatusFilter('expired')}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
-              statusFilter === 'expired'
-                ? 'bg-rose-600 text-white'
-                : 'text-rose-600 bg-rose-50 hover:bg-rose-100'
-            }`}
-          >
-            {t.statusExpired} ({stats.pantryExpired})
-          </button>
-          <button
-            onClick={() => setStatusFilter('warning')}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
-              statusFilter === 'warning'
-                ? 'bg-amber-500 text-white'
-                : 'text-amber-700 bg-amber-50 hover:bg-amber-100'
-            }`}
-          >
-            {t.statusWarning} ({stats.pantryExpiringSoon})
-          </button>
-          <button
-            onClick={() => setStatusFilter('good')}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
-              statusFilter === 'good'
-                ? 'bg-emerald-600 text-white'
-                : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
-            }`}
-          >
-            {t.statusGood}
-          </button>
-        </div>
-      </div>
-
-      {/* 4. Barra de Búsqueda Dedicada y Selector de Modo (Galería / Lista) */}
-      <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-        {/* Buscador Rápido (Encuentra instantáneamente si hay arveja, maíz, carne, etc.) */}
+      {/* Buscador + Conmutador Galería / Lista */}
+      <div className="flex items-center gap-2">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search
+            className="w-4 h-4 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            strokeWidth={1.75}
+          />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={
-              language === 'pl'
-                ? 'Szukaj w spiżarni (np. groszek, kukurydza, mleko, ryż...)'
-                : language === 'en'
-                ? 'Search pantry (e.g. peas, corn, milk, rice...)'
-                : 'Buscar en la despensa (ej: arveja, maíz, pollo, leche...)'
-            }
-            className="w-full pl-9 pr-9 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition"
+            placeholder={t.searchPantryPlaceholder}
+            className="w-full min-h-[44px] sm:min-h-[40px] pl-9 pr-10 rounded-row bg-surface border border-hairline text-sm text-ink placeholder:text-muted/70 focus:border-accent transition-colors duration-150"
           />
           {searchQuery && (
             <button
+              type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 transition cursor-pointer"
-              title={t.pantryClearSearch}
+              className="min-w-[36px] min-h-[36px] absolute right-1 top-1/2 -translate-y-1/2 flex items-center justify-center rounded-row text-muted hover:text-ink cursor-pointer"
+              aria-label={t.pantryClearSearch}
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" strokeWidth={1.75} />
             </button>
           )}
         </div>
 
-        {/* Selector de Vista: Galería por Categorías vs Lista Completa */}
-        {!isSearching && (
-          <div className="flex items-center bg-slate-100 p-1 rounded-xl shrink-0 self-end sm:self-auto">
-            <button
-              onClick={() => {
-                setViewMode('gallery');
-                setSelectedCategoryId(null);
-              }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                viewMode === 'gallery'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-              title={t.pantryViewModeGallery}
-            >
-              <LayoutGrid className="w-3.5 h-3.5 text-emerald-600" />
-              <span>{t.pantryViewModeGallery}</span>
-            </button>
-            <button
-              onClick={() => {
-                setViewMode('list');
-                setSelectedCategoryId(null);
-              }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                viewMode === 'list'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-              title={t.pantryViewModeList}
-            >
-              <List className="w-3.5 h-3.5 text-indigo-600" />
-              <span>{t.pantryViewModeList}</span>
-            </button>
-          </div>
-        )}
+        <div className="flex items-center bg-subtle p-0.5 rounded-row border border-hairline shrink-0">
+          <button
+            type="button"
+            onClick={() => setViewMode('gallery')}
+            className={`min-w-[40px] min-h-[36px] px-2.5 rounded-[6px] inline-flex items-center gap-1.5 text-xs font-medium transition-colors duration-150 cursor-pointer ${
+              viewMode === 'gallery'
+                ? 'bg-surface text-ink border border-hairline/80'
+                : 'text-muted hover:text-ink'
+            }`}
+            title={t.pantryViewModeGallery}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span className="hidden sm:inline">{t.pantryViewModeGallery}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode('list');
+              setSelectedCategoryId(null);
+            }}
+            className={`min-w-[40px] min-h-[36px] px-2.5 rounded-[6px] inline-flex items-center gap-1.5 text-xs font-medium transition-colors duration-150 cursor-pointer ${
+              viewMode === 'list'
+                ? 'bg-surface text-ink border border-hairline/80'
+                : 'text-muted hover:text-ink'
+            }`}
+            title={t.pantryViewModeList}
+          >
+            <List className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span className="hidden sm:inline">{t.pantryViewModeList}</span>
+          </button>
+        </div>
       </div>
 
-      {/* 5. VISTA DE RESULTADOS DE BÚSQUEDA (Si el usuario escribió algo en el buscador) */}
-      {isSearching && (
-        <div className="space-y-3 animate-fadeIn">
-          <div className="flex items-center justify-between bg-emerald-50 border border-emerald-200 text-emerald-900 px-4 py-2.5 rounded-xl text-xs font-medium">
-            <div className="flex items-center gap-2">
-              <Search className="w-4 h-4 text-emerald-600" />
-              <span>
-                {t.pantrySearchResultsCount.replace('{COUNT}', String(searchFilteredItems.length))} &ldquo;
-                <strong className="font-bold">{searchQuery}</strong>&rdquo;
-              </span>
-            </div>
+      {/* Filtros simples en chips: Ubicación y Estado */}
+      <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-thin pb-0.5">
+        {(
+          [
+            { id: 'all', label: t.locationAll },
+            { id: 'fridge', label: t.locationFridge },
+            { id: 'freezer', label: t.locationFreezer },
+            { id: 'pantry', label: t.locationPantry },
+          ] as Array<{ id: 'all' | StorageLocation; label: string }>
+        ).map((loc) => (
+          <button
+            key={loc.id}
+            type="button"
+            onClick={() => setLocationFilter(loc.id)}
+            className={`min-h-[34px] px-3 rounded-full text-xs font-medium whitespace-nowrap border transition-colors duration-150 cursor-pointer ${
+              locationFilter === loc.id
+                ? 'bg-ink text-white border-ink'
+                : 'bg-surface text-muted border-hairline hover:text-ink'
+            }`}
+          >
+            {loc.label}
+          </button>
+        ))}
+
+        <span className="h-4 w-px bg-hairline mx-1 shrink-0" />
+
+        {(
+          [
+            { id: 'all', label: t.statusAll },
+            { id: 'warning', label: t.statusWarning },
+            { id: 'expired', label: t.statusExpired },
+            { id: 'good', label: t.statusGood },
+          ] as Array<{ id: 'all' | ExpirationStatus; label: string }>
+        ).map((st) => (
+          <button
+            key={st.id}
+            type="button"
+            onClick={() => setStatusFilter(st.id)}
+            className={`min-h-[34px] px-3 rounded-full text-xs font-medium whitespace-nowrap border transition-colors duration-150 cursor-pointer ${
+              statusFilter === st.id
+                ? 'bg-accent text-white border-accent'
+                : 'bg-surface text-muted border-hairline hover:text-ink'
+            }`}
+          >
+            {st.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Contenido principal */}
+      {isSearching ? (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-xs font-medium text-muted tabular-nums">
+              {t.pantrySearchResultsCount.replace('{COUNT}', String(sortedItems.length))}
+            </span>
             <button
+              type="button"
               onClick={() => setSearchQuery('')}
-              className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
+              className="text-xs font-medium text-accent hover:underline cursor-pointer"
             >
               {t.pantryClearSearch}
             </button>
           </div>
 
-          {searchFilteredItems.length === 0 ? (
-            <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-slate-200 p-8">
-              <span className="text-4xl">🔍</span>
-              <p className="font-semibold text-slate-800 mt-2">
-                {language === 'pl'
-                  ? `Brak artykułów dla "${searchQuery}"`
-                  : language === 'en'
-                  ? `No items found matching "${searchQuery}"`
-                  : `No se encontró ningún artículo para "${searchQuery}"`}
-              </p>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {language === 'pl'
-                  ? 'Sprawdź pisownię lub dodaj artykuł do spiżarni.'
-                  : language === 'en'
-                  ? 'Check spelling or add it manually to your pantry.'
-                  : 'Prueba con otra palabra o añade el producto a la despensa.'}
-              </p>
+          {sortedItems.length === 0 ? (
+            <div className="bg-surface border border-hairline rounded-sheet px-6 py-10 text-center">
+              <p className="text-sm font-medium text-ink">{t.emptyPantryTitle}</p>
+              <p className="text-xs text-muted mt-1">{t.emptyPantrySubtitle}</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {sortedItems.map((item) => renderPantryItemCard(item))}
+            <div className="bg-surface border border-hairline rounded-sheet divide-y divide-hairline overflow-hidden">
+              {sortedItems.map(renderPantryRow)}
             </div>
           )}
         </div>
-      )}
-
-      {/* 6. VISTA DE GALERÍA POR CATEGORÍAS (Recuadros interactivos solicitados) */}
-      {!isSearching && viewMode === 'gallery' && !selectedCategoryId && (
-        <div className="space-y-3 animate-fadeIn">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="font-bold text-slate-900 text-sm sm:text-base">
-                {t.pantryGallerySectionTitle}
-              </h3>
-              <p className="text-xs text-slate-500">
-                {t.pantryGallerySectionSubtitle}
-              </p>
+      ) : viewMode === 'gallery' && !selectedCategoryId ? (
+        categoryGalleryGroups.length === 0 ? (
+          <div className="bg-surface border border-hairline rounded-sheet px-6 py-10 text-center">
+            <div className="w-10 h-10 rounded-full bg-subtle text-muted flex items-center justify-center mx-auto mb-3">
+              <Package className="w-5 h-5" strokeWidth={1.75} />
             </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-            {Object.values(CATEGORIES).map((cat) => {
-              // Calcular artículos de esta categoría que cumplen los filtros de ubicación/estado
-              const categoryItems = baseFilteredItems.filter((i) => i.categoryId === cat.id);
-              const count = categoryItems.length;
-
-              // Revisar si hay alguno por vencer o vencido en esta categoría para avisar en la tarjeta
-              const hasExpired = categoryItems.some((i) => {
-                const { status } = getExpirationStatus(i.expirationDate);
-                return status === 'expired';
-              });
-              const hasWarning = categoryItems.some((i) => {
-                const { status } = getExpirationStatus(i.expirationDate);
-                return status === 'warning';
-              });
-
-              const emoji = CATEGORY_EMOJIS[cat.id] || '📦';
-              const localizedName = getCategoryName(cat.id);
-
-              return (
-                <button
-                  key={cat.id}
-                  onClick={() => setSelectedCategoryId(cat.id)}
-                  className={`group relative text-left p-3.5 sm:p-4 rounded-2xl border transition duration-200 cursor-pointer flex flex-col justify-between min-h-[110px] ${
-                    count > 0
-                      ? 'bg-white hover:bg-slate-50/80 border-slate-200 hover:border-slate-300 shadow-sm hover:shadow-md'
-                      : 'bg-slate-50/50 border-slate-200/60 opacity-70 hover:opacity-100 hover:bg-white'
-                  }`}
-                >
-                  {/* Indicador de caducidad en el recuadro */}
-                  {hasExpired && (
-                    <span className="absolute top-2.5 right-2.5 w-2.5 h-2.5 rounded-full bg-rose-600 animate-ping" />
-                  )}
-                  {hasExpired && (
-                    <span className="absolute top-2.5 right-2.5 w-2.5 h-2.5 rounded-full bg-rose-600" />
-                  )}
-                  {!hasExpired && hasWarning && (
-                    <span className="absolute top-2.5 right-2.5 w-2.5 h-2.5 rounded-full bg-amber-500" />
-                  )}
-
-                  {/* Icono / Emoji y Nombre */}
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-2xl sm:text-3xl select-none group-hover:scale-110 transition-transform">
-                        {emoji}
-                      </span>
-                      <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-emerald-600 transition" />
-                    </div>
-                    <h4 className="font-bold text-slate-900 text-xs sm:text-sm line-clamp-1 group-hover:text-emerald-700 transition">
-                      {localizedName}
-                    </h4>
-                  </div>
-
-                  {/* Contador de artículos */}
-                  <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                    <span
-                      className={`font-semibold ${
-                        count > 0 ? 'text-emerald-700' : 'text-slate-400'
-                      }`}
-                    >
-                      {count > 0
-                        ? t.pantryItemsCountLabel.replace('{COUNT}', String(count))
-                        : language === 'pl'
-                        ? 'Pusto'
-                        : language === 'en'
-                        ? 'Empty'
-                        : 'Vacío'}
-                    </span>
-                    {count > 0 && (
-                      <span className="text-[10px] text-slate-400">
-                        {categoryItems.filter((i) => i.location === 'fridge').length > 0 && '❄️'}
-                        {categoryItems.filter((i) => i.location === 'freezer').length > 0 && '🧊'}
-                        {categoryItems.filter((i) => i.location === 'pantry').length > 0 && '🧺'}
-                      </span>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* 7. DETALLE DE CATEGORÍA SELECCIONADA EN MODO GALERÍA */}
-      {!isSearching && viewMode === 'gallery' && selectedCategoryId && (
-        <div className="space-y-4 animate-fadeIn">
-          {/* Barra de navegación superior con botón Volver */}
-          <div className="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between gap-3">
-            <button
-              onClick={() => setSelectedCategoryId(null)}
-              className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 hover:text-emerald-700 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-xl transition cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>{t.pantryBackToCategories}</span>
-            </button>
-
-            <div className="flex items-center gap-2">
-              <span className="text-xl">{CATEGORY_EMOJIS[selectedCategoryId] || '📦'}</span>
-              <span className="font-bold text-slate-900 text-sm sm:text-base">
-                {getCategoryName(selectedCategoryId)}
-              </span>
-              <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
-                {categoryScopedItems.length}
-              </span>
-            </div>
-
-            <button
-              onClick={() => {
-                setNewCategory(selectedCategoryId);
-                setShowAddModal(true);
-              }}
-              className="hidden sm:inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-xl transition cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{t.addToPantryBtn}</span>
-            </button>
-          </div>
-
-          {/* Lista de productos dentro de esta categoría */}
-          {sortedItems.length === 0 ? (
-            <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-slate-200 p-8">
-              <span className="text-4xl">{CATEGORY_EMOJIS[selectedCategoryId] || '🧺'}</span>
-              <p className="font-semibold text-slate-700 mt-2">{t.pantryItemsEmptyCategory}</p>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {t.emptyPantrySubtitle}
-              </p>
+            <p className="text-sm font-medium text-ink">{t.emptyPantryTitle}</p>
+            <p className="text-xs text-muted mt-1 max-w-xs mx-auto">
+              {t.emptyPantrySubtitle}
+            </p>
+            <div className="mt-4 flex items-center justify-center gap-2 flex-wrap">
               <button
-                onClick={() => {
-                  setNewCategory(selectedCategoryId);
-                  setShowAddModal(true);
-                }}
-                className="mt-4 inline-flex items-center gap-1.5 bg-emerald-600 text-white font-semibold text-xs px-3.5 py-2 rounded-xl hover:bg-emerald-700 transition cursor-pointer"
+                type="button"
+                onClick={() => setShowAddModal(true)}
+                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-row bg-accent hover:bg-accent-hover text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-3.5 h-3.5" strokeWidth={2} />
                 <span>{t.addToPantryBtn}</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('scanner')}
+                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-row bg-surface hover:bg-subtle text-ink border border-hairline text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ScanLine className="w-3.5 h-3.5 text-accent" strokeWidth={1.75} />
+                <span>{t.tabScanner}</span>
+              </button>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {sortedItems.map((item) => renderPantryItemCard(item))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 8. VISTA DE LISTA COMPLETA TRADICIONAL (Para ver todos los artículos de golpe) */}
-      {!isSearching && viewMode === 'list' && (
-        <div className="space-y-3 animate-fadeIn">
-          {sortedItems.length === 0 ? (
-            <div className="text-center py-12 bg-white rounded-2xl border border-dashed border-slate-200 p-8">
-              <span className="text-4xl">🧺</span>
-              <p className="font-semibold text-slate-700 mt-2">{t.emptyPantryTitle}</p>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {t.emptyPantrySubtitle}
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {sortedItems.map((item) => renderPantryItemCard(item))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Modal Manual de Añadir Artículo a la Despensa */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl border border-slate-100">
-            <h3 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
-              <Package className="w-5 h-5 text-emerald-600" />
-              <span>{t.manualModalTitle}</span>
-            </h3>
-
-            <form onSubmit={handleManualAdd} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {t.productNameLabel}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newTitle}
-                  onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="ej: Arveja verde, Maíz dulce, Leche fresca..."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    {t.categoryLabel}
-                  </label>
-                  <select
-                    value={newCategory}
-                    onChange={(e) => setNewCategory(e.target.value)}
-                    className="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 bg-white"
-                  >
-                    {Object.values(CATEGORIES).map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {CATEGORY_EMOJIS[c.id] || '📦'} {getCategoryName(c.id)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    {t.locationLabel}
-                  </label>
-                  <select
-                    value={newLocation}
-                    onChange={(e) => setNewLocation(e.target.value as StorageLocation)}
-                    className="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-800 bg-white"
-                  >
-                    <option value="fridge">❄️ {t.locationFridge}</option>
-                    <option value="freezer">🧊 {t.locationFreezer}</option>
-                    <option value="pantry">🧺 {t.locationPantry}</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    {t.qtyUnit}
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={newQuantity}
-                    onChange={(e) => setNewQuantity(parseInt(e.target.value) || 1)}
-                    className="w-full px-2 py-2 rounded-xl border border-slate-200 text-xs text-center font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Unidad
-                  </label>
-                  <input
-                    type="text"
-                    value={newUnit}
-                    onChange={(e) => setNewUnit(e.target.value)}
-                    className="w-full px-2 py-2 rounded-xl border border-slate-200 text-xs text-center"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    {t.shelfLifeDaysLabel}
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={newDays}
-                    onChange={(e) => setNewDays(parseInt(e.target.value) || 1)}
-                    className="w-full px-2 py-2 rounded-xl border border-slate-200 text-xs text-center font-bold text-emerald-700"
-                  />
-                </div>
-              </div>
-
-              <div className="flex gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="flex-1 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
-                >
-                  {t.cancelBtn}
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition cursor-pointer"
-                >
-                  {t.saveToPantryBtn}
-                </button>
-              </div>
-            </form>
           </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {categoryGalleryGroups.map(({ cat, count, expiredCount, warningCount }) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setSelectedCategoryId(cat.id)}
+                className="text-left bg-surface border border-hairline hover:border-accent/50 hover:bg-subtle/40 rounded-sheet p-3.5 flex flex-col justify-between gap-3 active:scale-[0.98] transition-all duration-150 cursor-pointer min-h-[104px]"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="w-8 h-8 rounded-row bg-accent-soft text-accent flex items-center justify-center">
+                    <CategoryIcon categoryId={cat.id} className="w-4 h-4" />
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-muted/60" strokeWidth={1.75} />
+                </div>
+
+                <div>
+                  <h3 className="text-[13px] font-semibold text-ink leading-snug line-clamp-1">
+                    {getCategoryName(cat.id)}
+                  </h3>
+                  <div className="flex items-center gap-2 mt-1 text-[11px] tabular-nums">
+                    <span className="text-muted">
+                      {t.pantryItemsCountLabel.replace('{COUNT}', String(count))}
+                    </span>
+                    {expiredCount > 0 && (
+                      <span className="text-danger font-medium">· {expiredCount}</span>
+                    )}
+                    {warningCount > 0 && (
+                      <span className="text-warning font-medium">· {warningCount}</span>
+                    )}
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        )
+      ) : (
+        <div className="space-y-3">
+          {selectedCategoryId && (
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedCategoryId(null)}
+                className="min-h-[40px] px-3 rounded-row bg-surface border border-hairline hover:bg-subtle text-xs font-medium text-ink inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>{t.pantryBackToCategories}</span>
+              </button>
+
+              <span className="text-xs font-semibold text-ink inline-flex items-center gap-1.5">
+                <CategoryIcon categoryId={selectedCategoryId} className="w-4 h-4 text-accent" />
+                {getCategoryName(selectedCategoryId)}
+              </span>
+            </div>
+          )}
+
+          {sortedItems.length === 0 ? (
+            <div className="bg-surface border border-hairline rounded-sheet px-6 py-10 text-center">
+              <p className="text-sm font-medium text-ink">{t.pantryItemsEmptyCategory}</p>
+            </div>
+          ) : (
+            <div className="bg-surface border border-hairline rounded-sheet divide-y divide-hairline overflow-hidden">
+              {sortedItems.map(renderPantryRow)}
+            </div>
+          )}
         </div>
       )}
+
+      {/* Modal / BottomSheet para añadir manualmente a la despensa */}
+      <BottomSheet
+        isOpen={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        title={t.manualModalTitle}
+        maxWidthClass="sm:max-w-md"
+      >
+        <form onSubmit={handleManualAdd} className="p-4 space-y-3.5">
+          <div>
+            <label className="block text-xs font-medium text-muted mb-1">
+              {t.productNameLabel}
+            </label>
+            <input
+              type="text"
+              required
+              autoFocus
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder={t.addItemPlaceholder}
+              className="w-full min-h-[44px] px-3 rounded-row bg-paper border border-hairline text-sm text-ink focus:bg-surface focus:border-accent"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-muted mb-1">
+                {t.categoryLabel}
+              </label>
+              <select
+                value={newCat}
+                onChange={(e) => setNewCat(e.target.value)}
+                className="w-full min-h-[44px] px-2.5 rounded-row bg-paper border border-hairline text-xs text-ink"
+              >
+                {Object.values(CATEGORIES).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {getCategoryName(c.id)}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-muted mb-1">
+                {t.locationLabel}
+              </label>
+              <select
+                value={newLoc}
+                onChange={(e) => setNewLoc(e.target.value as StorageLocation)}
+                className="w-full min-h-[44px] px-2.5 rounded-row bg-paper border border-hairline text-xs text-ink"
+              >
+                <option value="fridge">{t.locationFridge}</option>
+                <option value="freezer">{t.locationFreezer}</option>
+                <option value="pantry">{t.locationPantry}</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-muted mb-1">
+                {t.qtyUnit}
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={newQty}
+                onChange={(e) => setNewQty(Math.max(1, Number(e.target.value)))}
+                className="w-full min-h-[44px] px-2.5 rounded-row bg-paper border border-hairline text-sm text-ink tabular-nums"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-muted mb-1">
+                {t.qtyUnit}
+              </label>
+              <select
+                value={newUnit}
+                onChange={(e) => setNewUnit(e.target.value)}
+                className="w-full min-h-[44px] px-2.5 rounded-row bg-paper border border-hairline text-xs text-ink"
+              >
+                <option value="ud">{t.qtyUnit}</option>
+                <option value="szt">szt</option>
+                <option value="kg">kg</option>
+                <option value="g">g</option>
+                <option value="L">L</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-muted mb-1">
+                {t.shelfLifeDaysLabel}
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={730}
+                value={newDays}
+                onChange={(e) => setNewDays(Math.max(1, Number(e.target.value)))}
+                className="w-full min-h-[44px] px-2.5 rounded-row bg-paper border border-hairline text-sm text-ink tabular-nums"
+              />
+            </div>
+          </div>
+
+          <div className="flex gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowAddModal(false)}
+              className="flex-1 min-h-[44px] rounded-row border border-hairline bg-surface hover:bg-subtle text-xs font-semibold text-ink cursor-pointer"
+            >
+              {t.cancelBtn}
+            </button>
+            <button
+              type="submit"
+              className="flex-1 min-h-[44px] rounded-row bg-accent hover:bg-accent-hover text-xs font-semibold text-white cursor-pointer"
+            >
+              {t.saveToPantryBtn}
+            </button>
+          </div>
+        </form>
+      </BottomSheet>
     </div>
   );
-
-  /**
-   * Renderiza una tarjeta individual de producto en la despensa
-   */
-  function renderPantryItemCard(item: PantryItem) {
-    const cat = CATEGORIES[item.categoryId] || CATEGORIES.otros;
-    const exp = getLocalizedExpLabel(item.expirationDate);
-    const emoji = CATEGORY_EMOJIS[item.categoryId] || '📦';
-
-    let cardBorder = 'border-slate-200 hover:border-slate-300';
-    let badgeBg = 'bg-emerald-100 text-emerald-800 border-emerald-200';
-
-    if (exp.status === 'expired') {
-      cardBorder = 'border-rose-300 bg-rose-50/20';
-      badgeBg = 'bg-rose-600 text-white font-bold animate-pulse';
-    } else if (exp.status === 'warning') {
-      cardBorder = 'border-amber-300 bg-amber-50/20';
-      badgeBg = 'bg-amber-500 text-white font-bold';
-    }
-
-    return (
-      <div
-        key={item.id}
-        className={`bg-white rounded-2xl p-4 border shadow-sm transition flex flex-col justify-between gap-3 ${cardBorder}`}
-      >
-        <div>
-          {/* Fila superior: Categoría, Ubicación y Badge Caducidad */}
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span
-                className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border flex items-center gap-1 ${cat.bgColor} ${cat.color} ${cat.borderColor}`}
-              >
-                <span>{emoji}</span>
-                <span>{getCategoryName(item.categoryId)}</span>
-              </span>
-              {getLocationBadge(item.location)}
-            </div>
-
-            <span
-              className={`text-xs px-2.5 py-1 rounded-full border flex items-center gap-1 ${badgeBg}`}
-            >
-              <Clock className="w-3.5 h-3.5" />
-              <span>{exp.label}</span>
-            </span>
-          </div>
-
-          {/* Nombre del Producto y Cantidad */}
-          <div className="flex items-baseline justify-between gap-2">
-            <h4 className="font-bold text-slate-900 text-base leading-snug">
-              {getProductName(item)}
-            </h4>
-            <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md whitespace-nowrap">
-              {item.quantity} {item.unit}
-            </span>
-          </div>
-
-          {/* Fechas de compra y caducidad */}
-          <div className="flex items-center gap-4 text-xs text-slate-500 mt-2">
-            <div className="flex items-center gap-1">
-              <Calendar className="w-3.5 h-3.5 text-slate-400" />
-              <span>{t.boughtOn} {item.purchaseDate}</span>
-            </div>
-            <div>
-              <span className="font-medium text-slate-700">{t.limitDate} {item.expirationDate}</span>
-            </div>
-          </div>
-
-          {item.sourceReceiptStore && (
-            <p className="text-[11px] text-indigo-600 font-medium mt-1">
-              🛒 {item.sourceReceiptStore}
-            </p>
-          )}
-        </div>
-
-        {/* Acciones Rápidas */}
-        <div className="flex items-center justify-between pt-3 border-t border-slate-100 text-xs">
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => markPantryItemConsumed(item.id)}
-              className="flex items-center gap-1 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 font-bold px-2.5 py-1.5 rounded-xl transition cursor-pointer"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{t.actionConsumed}</span>
-            </button>
-
-            <button
-              onClick={() => readdPantryItemToShopping(item)}
-              className="flex items-center gap-1 text-slate-600 hover:text-indigo-700 bg-slate-50 hover:bg-indigo-50 font-semibold px-2 py-1.5 rounded-xl transition cursor-pointer"
-              title="Añadir a la lista de compras"
-            >
-              <ShoppingBag className="w-3.5 h-3.5 text-indigo-600" />
-              <span>{t.actionRestock}</span>
-            </button>
-          </div>
-
-          <button
-            onClick={() => removePantryItem(item.id)}
-            className="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition cursor-pointer"
-            title={t.deleteItem}
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-    );
-  }
 };

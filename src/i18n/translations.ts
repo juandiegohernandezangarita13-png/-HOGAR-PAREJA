@@ -11,6 +11,7 @@ export interface TranslationDictionary {
   tabShopping: string;
   tabPantry: string;
   tabScanner: string;
+  tabExpenses: string;
 
   // Header
   coupleMobile: string;
@@ -182,6 +183,22 @@ export interface TranslationDictionary {
   adTitle: string;
   adSponsorHint: string;
   adSamplePromo: string;
+
+  // Expenses
+  expensesTitle: string;
+  expensesSubtitle: string;
+  expensesTotalLabel: string;
+  expensesItemsLabel: string;
+  expensesPeriod7d: string;
+  expensesPeriod30d: string;
+  expensesPeriodAll: string;
+  expensesChronological: string;
+  expensesEmptyTitle: string;
+  expensesEmptySubtitle: string;
+  expensesScanAction: string;
+  expensesNoPriceHint: string;
+  expensesPaidBy: string;
+  pantryLowStock: string;
 }
 
 export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
@@ -196,6 +213,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     tabShopping: 'Lista',
     tabPantry: 'Spiżarnia',
     tabScanner: 'Skanuj',
+    tabExpenses: 'Wydatki',
 
     // Header
     coupleMobile: 'Para / Telefon',
@@ -205,7 +223,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     offline: 'Tryb offline',
 
     // Shopping List
-    shoppingTitle: '🛒 Lista zakupów',
+    shoppingTitle: 'Lista zakupów',
     shoppingPendingCount: 'do kupienia',
     shoppingCompletedCount: 'w koszyku',
     moveToPantryBtn: 'Przenieś kupione do Spiżarni',
@@ -223,7 +241,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     addedByLabel: 'Dodał(a)',
 
     // Pantry
-    pantryTitle: '📦 Moja Spiżarnia i Lodówka',
+    pantryTitle: 'Moja Spiżarnia i Lodówka',
     pantrySubtitle: 'Kontrola przechowywania, dat ważności i alerty przeterminowania',
     pantryUrgentBannerTitle: 'Uwaga na terminy ważności!',
     pantryUrgentBannerText: 'Masz produkty przeterminowane lub wymagające szybkiego spożycia w ciągu najbliższych 3 dni.',
@@ -236,9 +254,9 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     locationPantry: 'Spiżarnia',
     statusLabel: 'Stan:',
     statusAll: 'Wszystkie',
-    statusExpired: '🔴 Przeterminowane',
-    statusWarning: '🟡 Kończy się termin',
-    statusGood: '🟢 Świeże',
+    statusExpired: 'Przeterminowane',
+    statusWarning: 'Kończy się termin',
+    statusGood: 'Świeże',
     searchPantryPlaceholder: 'Szukaj w spiżarni...',
     emptyPantryTitle: 'Brak produktów spełniających kryteria',
     emptyPantrySubtitle: 'Dodaj produkty ręcznie lub zeskanuj paragon fiskalny.',
@@ -328,7 +346,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     yourNameLabel: 'Twoje imię na tym telefonie',
     yourNamePlaceholder: 'Np. Jan lub imię partnerki',
     householdCodeLabel: 'Kod Waszego Gospodarstwa',
-    newCodeBtn: '🎲 Nowy',
+    newCodeBtn: 'Nowy',
     saveAndConnectBtn: 'Zapisz i połącz z kodem',
     inviteGirlfriendTitle: 'Zaproś swoją dziewczynę 1 kliknięciem',
     localhostNotice: 'Używasz aplikacji lokalnie. Aby działała poza domem 24/7 z dowolnego miejsca z internetem, uruchom wersję w chmurze.',
@@ -367,6 +385,22 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     adTitle: 'Przestrzeń reklamowa',
     adSponsorHint: 'Miejsce zarezerwowane na baner Google AdMob / AdSense',
     adSamplePromo: 'Oszczędzaj na zakupach i planuj posiłki dla dwojga z ComprAI',
+
+    // Expenses
+    expensesTitle: 'Wspólne wydatki',
+    expensesSubtitle: 'Podsumowanie z paragonów i produktów z ceną',
+    expensesTotalLabel: 'Suma w okresie',
+    expensesItemsLabel: 'Pozycje z ceną',
+    expensesPeriod7d: '7 dni',
+    expensesPeriod30d: '30 dni',
+    expensesPeriodAll: 'Wszystko',
+    expensesChronological: 'Historia zakupów',
+    expensesEmptyTitle: 'Brak zarejestrowanych wydatków',
+    expensesEmptySubtitle: 'Zeskanuj paragon lub dodaj cenę w spiżarni, aby śledzić wspólny budżet.',
+    expensesScanAction: 'Skanuj paragon',
+    expensesNoPriceHint: 'Bez ceny',
+    expensesPaidBy: 'Dodał(a)',
+    pantryLowStock: 'Mało',
   },
 
   es: {
@@ -380,6 +414,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     tabShopping: 'Lista',
     tabPantry: 'Despensa',
     tabScanner: 'Escanear',
+    tabExpenses: 'Gastos',
 
     // Header
     coupleMobile: 'Pareja / Móvil',
@@ -389,7 +424,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     offline: 'Modo local',
 
     // Shopping List
-    shoppingTitle: '🛒 Lista de la Compra',
+    shoppingTitle: 'Lista de la Compra',
     shoppingPendingCount: 'por comprar',
     shoppingCompletedCount: 'en el carrito',
     moveToPantryBtn: 'Pasar comprados a la Despensa',
@@ -407,7 +442,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     addedByLabel: 'Añadido por',
 
     // Pantry
-    pantryTitle: '📦 Mi Despensa & Nevera',
+    pantryTitle: 'Mi Despensa & Nevera',
     pantrySubtitle: 'Control de conservación, fechas de consumo y avisos de caducidad',
     pantryUrgentBannerTitle: 'Atención a tus Caducidades',
     pantryUrgentBannerText: 'Tienes productos caducados o por vencer en menos de 3 días.',
@@ -420,9 +455,9 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     locationPantry: 'Despensa',
     statusLabel: 'Estado:',
     statusAll: 'Todos',
-    statusExpired: '🔴 Caducados',
-    statusWarning: '🟡 Por vencer',
-    statusGood: '🟢 Buenos',
+    statusExpired: 'Caducados',
+    statusWarning: 'Por vencer',
+    statusGood: 'Buenos',
     searchPantryPlaceholder: 'Buscar en despensa...',
     emptyPantryTitle: 'No hay artículos con estos filtros',
     emptyPantrySubtitle: 'Añade productos manualmente o escanea un ticket de compra.',
@@ -512,7 +547,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     yourNameLabel: 'Tu nombre en este teléfono',
     yourNamePlaceholder: 'Ej: Juan o nombre de tu novia',
     householdCodeLabel: 'Código de vuestro Hogar',
-    newCodeBtn: '🎲 Nuevo',
+    newCodeBtn: 'Nuevo',
     saveAndConnectBtn: 'Guardar y Conectar al Código',
     inviteGirlfriendTitle: 'Invita a tu novia en 1 clic',
     localhostNotice: 'Ahora mismo estás abriendo la app desde un entorno local. Para usarla en cualquier sitio con 4G/Wi-Fi sin depender de la PC, usa el despliegue en la nube.',
@@ -551,6 +586,22 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     adTitle: 'Espacio publicitario',
     adSponsorHint: 'Espacio reservado para banner Google AdMob / AdSense',
     adSamplePromo: 'Planifica tus compras y ahorra en el supermercado con ComprAI',
+
+    // Expenses
+    expensesTitle: 'Gastos compartidos',
+    expensesSubtitle: 'Resumen de tickets y productos con precio',
+    expensesTotalLabel: 'Total del periodo',
+    expensesItemsLabel: 'Productos con precio',
+    expensesPeriod7d: '7 días',
+    expensesPeriod30d: '30 días',
+    expensesPeriodAll: 'Todo',
+    expensesChronological: 'Historial cronológico',
+    expensesEmptyTitle: 'Aún no hay gastos registrados',
+    expensesEmptySubtitle: 'Escanea un ticket o añade precios en tu despensa para controlar el gasto del hogar.',
+    expensesScanAction: 'Escanear ticket',
+    expensesNoPriceHint: 'Sin precio',
+    expensesPaidBy: 'Registrado por',
+    pantryLowStock: 'Poco stock',
   },
 
   en: {
@@ -564,6 +615,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     tabShopping: 'List',
     tabPantry: 'Pantry',
     tabScanner: 'Scan',
+    tabExpenses: 'Expenses',
 
     // Header
     coupleMobile: 'Couple / Mobile',
@@ -573,7 +625,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     offline: 'Local mode',
 
     // Shopping List
-    shoppingTitle: '🛒 Shopping List',
+    shoppingTitle: 'Shopping List',
     shoppingPendingCount: 'to buy',
     shoppingCompletedCount: 'in cart',
     moveToPantryBtn: 'Move bought items to Pantry',
@@ -591,7 +643,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     addedByLabel: 'Added by',
 
     // Pantry
-    pantryTitle: '📦 My Pantry & Fridge',
+    pantryTitle: 'My Pantry & Fridge',
     pantrySubtitle: 'Storage tracking, expiry dates and spoilage warnings',
     pantryUrgentBannerTitle: 'Expiry Attention Needed',
     pantryUrgentBannerText: 'You have expired products or items expiring in less than 3 days.',
@@ -604,9 +656,9 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     locationPantry: 'Pantry',
     statusLabel: 'Status:',
     statusAll: 'All',
-    statusExpired: '🔴 Expired',
-    statusWarning: '🟡 Expiring soon',
-    statusGood: '🟢 Fresh',
+    statusExpired: 'Expired',
+    statusWarning: 'Expiring soon',
+    statusGood: 'Fresh',
     searchPantryPlaceholder: 'Search pantry...',
     emptyPantryTitle: 'No items matching criteria',
     emptyPantrySubtitle: 'Add items manually or scan a receipt.',
@@ -696,7 +748,7 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     yourNameLabel: 'Your name on this phone',
     yourNamePlaceholder: 'E.g. Juan or partner name',
     householdCodeLabel: 'Your Household Code',
-    newCodeBtn: '🎲 New',
+    newCodeBtn: 'New',
     saveAndConnectBtn: 'Save and Connect to Code',
     inviteGirlfriendTitle: 'Invite your partner in 1 click',
     localhostNotice: 'You are currently accessing via localhost. For 24/7 internet access on mobile, use the cloud-deployed URL.',
@@ -735,6 +787,22 @@ export const TRANSLATIONS: Record<Language, TranslationDictionary> = {
     adTitle: 'Ad Space',
     adSponsorHint: 'Reserved slot for Google AdMob / AdSense banner',
     adSamplePromo: 'Save on grocery shopping and plan meals together with ComprAI',
+
+    // Expenses
+    expensesTitle: 'Shared expenses',
+    expensesSubtitle: 'Summary from scanned receipts and priced items',
+    expensesTotalLabel: 'Period total',
+    expensesItemsLabel: 'Priced items',
+    expensesPeriod7d: '7 days',
+    expensesPeriod30d: '30 days',
+    expensesPeriodAll: 'All time',
+    expensesChronological: 'Chronological log',
+    expensesEmptyTitle: 'No expenses recorded yet',
+    expensesEmptySubtitle: 'Scan a receipt or add prices in your pantry to track household spending.',
+    expensesScanAction: 'Scan receipt',
+    expensesNoPriceHint: 'No price',
+    expensesPaidBy: 'Added by',
+    pantryLowStock: 'Low stock',
   },
 };
 

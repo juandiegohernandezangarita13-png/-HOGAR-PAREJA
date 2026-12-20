@@ -25,7 +25,8 @@ dist-ssr
 
 # Environment
 .env
-.env.production
+.env.*
+!.env.example
 
 # Android build outputs
 android/app/build/

@@ -5,18 +5,19 @@ import {
   AlertCircle,
   PackageCheck,
   Clock,
-  Sparkles,
   Trash2,
   Plus,
   ShieldAlert,
   Hash,
   FileCode2,
+  Check,
 } from 'lucide-react';
 import { ScannedReceiptResult, ScannedReceiptItem, StorageLocation } from '../types';
 import { CATEGORIES, calculateExpirationDate, detectCategoryAndShelfLife } from '../data/shelfLifeRules';
 import { generateReceiptHash } from '../services/ticket-parser';
 import { translateManualProductName } from '../services/product-translator';
 import { useApp } from '../context/AppContext';
+import { BottomSheet } from './ui/BottomSheet';
 
 interface ReceiptReviewModalProps {
   receiptData: ScannedReceiptResult;
@@ -52,7 +53,6 @@ export const ReceiptReviewModal: React.FC<ReceiptReviewModalProps> = ({
   const [isCheckingHash, setIsCheckingHash] = useState(true);
   const [showRawText, setShowRawText] = useState(false);
 
-  // Calcular total dinámico en PLN a partir de los productos activos
   const calculatedTotal =
     Math.round(
       items
@@ -60,10 +60,12 @@ export const ReceiptReviewModal: React.FC<ReceiptReviewModalProps> = ({
         .reduce((sum, item) => sum + (Number(item.price) || 0), 0) * 100
     ) / 100;
 
-  const effectiveTotal =
-    calculatedTotal > 0 ? calculatedTotal : Number(receiptData.totalAmount || 0);
+  const ticketTotal = Number(receiptData.totalAmount || 0);
+  const effectiveTotal = calculatedTotal > 0 ? calculatedTotal : ticketTotal;
+  const totalDiff =
+    ticketTotal > 0 ? Math.round((calculatedTotal - ticketTotal) * 100) / 100 : 0;
+  const totalsMatch = ticketTotal <= 0 || Math.abs(totalDiff) <= 0.05;
 
-  // Recalcular SHA-256(NIP + FECHA + HORA + TOTAL_PLN) y verificar deduplicación local/remota
   useEffect(() => {
     let active = true;
     (async () => {
@@ -114,12 +116,10 @@ export const ReceiptReviewModal: React.FC<ReceiptReviewModalProps> = ({
     );
   };
 
-  // Eliminar un elemento leído erróneamente (ruido del papel)
   const handleRemoveItem = (id: string) => {
     setItems((prev) => prev.filter((item) => item.id !== id));
   };
 
-  // Añadir fila manual en caso de línea no legible en el papel térmico
   const handleAddEmptyItem = () => {
     const newItem: ScannedReceiptItem = {
       id: `manual-${Date.now()}`,
@@ -145,17 +145,14 @@ export const ReceiptReviewModal: React.FC<ReceiptReviewModalProps> = ({
   const handleConfirmImport = async () => {
     if (selectedCount === 0) return;
 
-    // Verificación final contra base de datos local y remota antes de persistir
     const duplicateNow = await checkReceiptDuplicate(receiptHash);
     if (duplicateNow) {
       setIsDuplicate(true);
       return;
     }
 
-    // 1. Añadir a despensa y registrar hash SHA-256 en el hogar compartido
     addPantryItemsFromReceipt(items, receiptDate, storeName, receiptHash);
 
-    // 2. Si syncWithShoppingList está activo, marcar como completados en lista de compra si coinciden nombres
     if (syncWithShoppingList) {
       items
         .filter((i) => i.selected)
@@ -181,216 +178,256 @@ export const ReceiptReviewModal: React.FC<ReceiptReviewModalProps> = ({
     onClose();
   };
 
+  const footerContent = (
+    <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+      <div className="text-[11px] text-muted flex items-center gap-1.5 tabular-nums truncate">
+        <AlertCircle className="w-3.5 h-3.5 text-accent shrink-0" strokeWidth={1.75} />
+        <span className="truncate">
+          SHA-256: <code className="font-mono text-ink">{receiptHash.slice(0, 12)}...</code>
+          {receiptData.processingTimeMs ? ` · ${receiptData.processingTimeMs} ms` : ''}
+        </span>
+      </div>
+
+      <div className="flex items-center gap-2 justify-end">
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-[44px] px-4 rounded-row border border-hairline bg-surface hover:bg-subtle text-xs sm:text-sm font-medium text-ink cursor-pointer"
+        >
+          {t.cancelBtn}
+        </button>
+        <button
+          type="button"
+          onClick={handleConfirmImport}
+          disabled={selectedCount === 0 || isDuplicate || isCheckingHash}
+          className="min-h-[44px] px-4 rounded-row bg-accent hover:bg-accent-hover disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 active:scale-[0.98] transition-colors duration-150 cursor-pointer tabular-nums"
+        >
+          <PackageCheck className="w-4 h-4" strokeWidth={1.75} />
+          <span>
+            {isDuplicate
+              ? t.duplicateBlockBtn
+              : `${t.confirmToHouseholdPantryBtn} (${selectedCount})`}
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-3xl max-w-4xl w-full shadow-2xl flex flex-col max-h-[92vh] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-        {/* Cabecera del Modal */}
-        <div className="bg-gradient-to-r from-indigo-700 via-indigo-600 to-emerald-600 p-4 sm:p-5 text-white flex-shrink-0">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <span className="p-2 bg-white/20 rounded-xl backdrop-blur-sm">
-                <Sparkles className="w-5 h-5 text-amber-300" />
-              </span>
-              <div>
-                <h3 className="font-extrabold text-base sm:text-xl">
-                  {t.reviewModalTitle}
-                </h3>
-                <p className="text-indigo-100 text-xs mt-0.5">
-                  {t.reviewModalSubtitle}: <strong>{householdCode}</strong>
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={onClose}
-              className="text-white/80 hover:text-white font-bold p-2 text-sm rounded-xl hover:bg-white/10 cursor-pointer"
-            >
-              ✕
-            </button>
+    <BottomSheet
+      isOpen={true}
+      onClose={onClose}
+      title={t.reviewModalTitle}
+      subtitle={`${t.reviewModalSubtitle}: ${householdCode}`}
+      footer={footerContent}
+      maxWidthClass="sm:max-w-3xl"
+    >
+      {/* Metadatos del ticket + Verificación Total vs Suma */}
+      <div className="p-4 border-b border-hairline bg-paper space-y-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+          <div className="bg-surface border border-hairline rounded-row px-2.5 py-2">
+            <label className="text-[10px] font-medium text-muted flex items-center gap-1 mb-0.5">
+              <Store className="w-3 h-3" strokeWidth={1.75} />
+              <span>{t.storeLabel}</span>
+            </label>
+            <input
+              type="text"
+              value={storeName}
+              onChange={(e) => setStoreName(e.target.value)}
+              className="w-full font-semibold text-ink bg-transparent focus:outline-none text-xs"
+            />
           </div>
 
-          {/* Metadata Fiscal del Ticket (Tienda, NIP, Fecha, Hora, Total PLN) */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4 bg-white/10 backdrop-blur-md p-3 rounded-2xl border border-white/20 text-xs">
-            <div className="flex items-center gap-2">
-              <Store className="w-4 h-4 text-amber-300 flex-shrink-0" />
-              <div className="flex-1 min-w-0">
-                <span className="text-white/70 block text-[10px]">{t.storeLabel}</span>
-                <input
-                  type="text"
-                  value={storeName}
-                  onChange={(e) => setStoreName(e.target.value)}
-                  className="bg-transparent font-bold text-white focus:outline-none border-b border-white/30 w-full"
-                />
-              </div>
-            </div>
+          <div className="bg-surface border border-hairline rounded-row px-2.5 py-2">
+            <label className="text-[10px] font-medium text-muted flex items-center gap-1 mb-0.5">
+              <Hash className="w-3 h-3" strokeWidth={1.75} />
+              <span>{t.nipLabel}</span>
+            </label>
+            <input
+              type="text"
+              value={nip}
+              placeholder="NIP"
+              onChange={(e) => setNip(e.target.value)}
+              className="w-full font-mono font-semibold text-ink bg-transparent focus:outline-none text-xs tabular-nums"
+            />
+          </div>
 
-            <div className="flex items-center gap-2">
-              <Hash className="w-4 h-4 text-indigo-200 flex-shrink-0" />
-              <div className="flex-1 min-w-0">
-                <span className="text-white/70 block text-[10px]">{t.nipLabel}</span>
-                <input
-                  type="text"
-                  value={nip}
-                  placeholder="NIP"
-                  onChange={(e) => setNip(e.target.value)}
-                  className="bg-transparent font-mono font-bold text-white placeholder-white/40 focus:outline-none border-b border-white/30 w-full"
-                />
-              </div>
-            </div>
+          <div className="bg-surface border border-hairline rounded-row px-2.5 py-2">
+            <label className="text-[10px] font-medium text-muted flex items-center gap-1 mb-0.5">
+              <Calendar className="w-3 h-3" strokeWidth={1.75} />
+              <span>{t.receiptDateLabel}</span>
+            </label>
+            <input
+              type="date"
+              value={receiptDate}
+              onChange={(e) => setReceiptDate(e.target.value)}
+              className="w-full font-semibold text-ink bg-transparent focus:outline-none text-xs tabular-nums"
+            />
+          </div>
 
-            <div className="flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-emerald-300 flex-shrink-0" />
-              <div className="flex-1 min-w-0">
-                <span className="text-white/70 block text-[10px]">{t.receiptDateLabel}</span>
-                <input
-                  type="date"
-                  value={receiptDate}
-                  onChange={(e) => setReceiptDate(e.target.value)}
-                  className="bg-transparent font-bold text-white focus:outline-none border-b border-white/30 w-full cursor-pointer"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-amber-200 flex-shrink-0" />
-              <div className="flex-1 min-w-0">
-                <span className="text-white/70 block text-[10px]">{t.receiptTimeLabel}</span>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    value={receiptTime}
-                    onChange={(e) => setReceiptTime(e.target.value)}
-                    className="bg-transparent font-mono font-bold text-white focus:outline-none border-b border-white/30 w-12"
-                  />
-                  <span className="font-extrabold text-amber-300 whitespace-nowrap">
-                    {effectiveTotal.toFixed(2)} zł
-                  </span>
-                </div>
-              </div>
-            </div>
+          <div className="bg-surface border border-hairline rounded-row px-2.5 py-2">
+            <label className="text-[10px] font-medium text-muted flex items-center gap-1 mb-0.5">
+              <Clock className="w-3 h-3" strokeWidth={1.75} />
+              <span>{t.receiptTimeLabel}</span>
+            </label>
+            <input
+              type="text"
+              value={receiptTime}
+              onChange={(e) => setReceiptTime(e.target.value)}
+              className="w-full font-mono font-semibold text-ink bg-transparent focus:outline-none text-xs tabular-nums"
+            />
           </div>
         </div>
 
-        {/* Alerta de Deduplicación SHA-256 */}
-        {isDuplicate && (
-          <div className="bg-rose-50 border-b border-rose-200 px-5 py-3 flex items-center gap-3 text-rose-800 text-xs">
-            <ShieldAlert className="w-5 h-5 text-rose-600 flex-shrink-0" />
-            <div className="flex-1">
-              <strong className="font-extrabold block text-rose-900">
-                {t.duplicateAlertTitle}
-              </strong>
-              <span>
-                {t.duplicateAlertText} (<code>{receiptHash.slice(0, 16)}...</code>)
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Barra de Selección Rápida y Controles */}
-        <div className="px-4 sm:px-5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 flex-shrink-0">
+        {/* Verificación visual: Suma de ítems vs Total del ticket */}
+        <div className="flex items-center justify-between gap-3 bg-surface border border-hairline rounded-row px-3 py-2 text-xs tabular-nums">
           <div className="flex items-center gap-3 flex-wrap">
-            <span className="font-bold text-slate-800">
-              {selectedCount} / {items.length} {t.activeItemsCount}
+            <span>
+              <span className="text-muted">Suma ítems: </span>
+              <strong className="font-semibold text-ink">{calculatedTotal.toFixed(2)} zł</strong>
             </span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => handleSelectAll(true)}
-                className="text-indigo-600 hover:underline font-semibold cursor-pointer"
-              >
-                {t.selectAllBtn}
-              </button>
-              <span>•</span>
-              <button
-                type="button"
-                onClick={() => handleSelectAll(false)}
-                className="text-slate-500 hover:underline cursor-pointer"
-              >
-                {t.deselectAllBtn}
-              </button>
-            </div>
+            {ticketTotal > 0 && (
+              <span>
+                <span className="text-muted">{t.totalLabel}: </span>
+                <strong className="font-semibold text-ink">{ticketTotal.toFixed(2)} zł</strong>
+              </span>
+            )}
+          </div>
+          {ticketTotal > 0 && (
+            <span
+              className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                totalsMatch
+                  ? 'bg-accent-soft text-accent border-accent-border'
+                  : 'bg-warning-soft text-warning border-warning-border'
+              }`}
+            >
+              {totalsMatch
+                ? 'Cuadra'
+                : `Dif. ${totalDiff > 0 ? '+' : ''}${totalDiff.toFixed(2)} zł`}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Alerta de Deduplicación SHA-256 */}
+      {isDuplicate && (
+        <div className="bg-danger-soft border-b border-danger-border px-4 py-3 flex items-center gap-2.5 text-danger text-xs">
+          <ShieldAlert className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+          <div className="min-w-0">
+            <strong className="font-semibold block">{t.duplicateAlertTitle}</strong>
+            <span className="text-ink/80">
+              {t.duplicateAlertText} (<code className="font-mono">{receiptHash.slice(0, 14)}...</code>)
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Barra de controles de selección */}
+      <div className="px-4 py-2.5 bg-surface border-b border-hairline flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <span className="font-semibold text-ink tabular-nums">
+            {selectedCount} / {items.length} {t.activeItemsCount}
+          </span>
+          <button
+            type="button"
+            onClick={() => handleSelectAll(true)}
+            className="text-accent hover:underline font-medium cursor-pointer"
+          >
+            {t.selectAllBtn}
+          </button>
+          <span className="text-hairline">·</span>
+          <button
+            type="button"
+            onClick={() => handleSelectAll(false)}
+            className="text-muted hover:text-ink cursor-pointer"
+          >
+            {t.deselectAllBtn}
+          </button>
+          <button
+            type="button"
+            onClick={handleAddEmptyItem}
+            className="min-h-[32px] px-2.5 rounded-row bg-paper hover:bg-subtle border border-hairline text-ink font-medium inline-flex items-center gap-1 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5 text-accent" strokeWidth={2} />
+            <span>{t.addRowBtn}</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-3">
+          {receiptData.rawTextPreview && (
+            <button
+              type="button"
+              onClick={() => setShowRawText(!showRawText)}
+              className="inline-flex items-center gap-1 text-muted hover:text-ink font-medium cursor-pointer"
+            >
+              <FileCode2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <span>{showRawText ? t.hideOcrTextBtn : t.viewOcrTextBtn}</span>
+            </button>
+          )}
+          <label className="hidden sm:inline-flex items-center gap-1.5 cursor-pointer text-muted">
+            <input
+              type="checkbox"
+              checked={syncWithShoppingList}
+              onChange={(e) => setSyncWithShoppingList(e.target.checked)}
+              className="rounded text-accent"
+            />
+            <span>{t.syncWithShoppingListCheckbox}</span>
+          </label>
+        </div>
+      </div>
+
+      {showRawText && receiptData.rawTextPreview && (
+        <div className="px-4 py-3 bg-ink text-paper font-mono text-[11px] max-h-36 overflow-y-auto border-b border-hairline whitespace-pre-wrap">
+          {receiptData.rawTextPreview}
+        </div>
+      )}
+
+      {/* Lista de Productos Extraídos con Edición en Línea */}
+      <div className="p-3 sm:p-4">
+        {items.length === 0 ? (
+          <div className="text-center py-8 bg-paper rounded-sheet border border-dashed border-hairline p-6 space-y-3">
+            <p className="font-semibold text-ink text-sm">{t.ocrEmptyHintTitle}</p>
+            <p className="text-xs text-muted max-w-md mx-auto">{t.ocrEmptyHintText}</p>
             <button
               type="button"
               onClick={handleAddEmptyItem}
-              className="inline-flex items-center gap-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold px-2.5 py-1 rounded-lg border border-indigo-200 transition cursor-pointer"
+              className="min-h-[44px] inline-flex items-center gap-1.5 bg-accent hover:bg-accent-hover text-white font-semibold px-4 py-2 rounded-row text-xs cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{t.addRowBtn}</span>
+              <Plus className="w-4 h-4" strokeWidth={2} />
+              <span>{t.addManualProductBtn}</span>
             </button>
           </div>
-
-          <div className="flex items-center gap-3">
-            {receiptData.rawTextPreview && (
-              <button
-                type="button"
-                onClick={() => setShowRawText(!showRawText)}
-                className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-800 font-medium cursor-pointer"
-              >
-                <FileCode2 className="w-3.5 h-3.5" />
-                <span>{showRawText ? t.hideOcrTextBtn : t.viewOcrTextBtn}</span>
-              </button>
-            )}
-
-            <label className="hidden sm:flex items-center gap-1.5 cursor-pointer font-medium text-slate-700">
-              <input
-                type="checkbox"
-                checked={syncWithShoppingList}
-                onChange={(e) => setSyncWithShoppingList(e.target.checked)}
-                className="rounded text-emerald-600 focus:ring-emerald-500"
-              />
-              <span>{t.syncWithShoppingListCheckbox}</span>
-            </label>
-          </div>
-        </div>
-
-        {/* Vista opcional del texto bruto extraído por el OCR */}
-        {showRawText && receiptData.rawTextPreview && (
-          <div className="px-5 py-3 bg-slate-900 text-emerald-400 font-mono text-[11px] max-h-36 overflow-y-auto border-b border-slate-800 whitespace-pre-wrap">
-            {receiptData.rawTextPreview}
-          </div>
-        )}
-
-        {/* Lista de Productos Extraídos con Edición en Línea */}
-        <div className="p-3 sm:p-5 overflow-y-auto space-y-2.5 flex-1">
-          {items.length === 0 ? (
-            <div className="text-center py-10 bg-slate-50 rounded-2xl border border-dashed border-slate-300 p-6 space-y-3">
-              <p className="font-bold text-slate-700 text-sm">
-                {t.ocrEmptyHintTitle}
-              </p>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
-                {t.ocrEmptyHintText}
-              </p>
-              <button
-                type="button"
-                onClick={handleAddEmptyItem}
-                className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-sm cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>{t.addManualProductBtn}</span>
-              </button>
-            </div>
-          ) : (
-            items.map((item) => {
+        ) : (
+          <div className="bg-surface border border-hairline rounded-sheet divide-y divide-hairline overflow-hidden">
+            {items.map((item) => {
               const expDate = calculateExpirationDate(receiptDate, item.estimatedShelfLifeDays);
 
               return (
                 <div
                   key={item.id}
-                  className={`p-3 rounded-2xl border transition flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between ${
-                    item.selected
-                      ? 'border-indigo-200 bg-indigo-50/15'
-                      : 'border-slate-200 bg-slate-50/60 opacity-60'
+                  className={`p-3 space-y-2.5 transition-opacity duration-150 ${
+                    item.selected ? 'opacity-100' : 'opacity-50 bg-paper/60'
                   }`}
                 >
-                  {/* Checkbox + Nombre Editable */}
-                  <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                    <input
-                      type="checkbox"
-                      checked={item.selected}
-                      onChange={() => handleToggleSelect(item.id)}
-                      className="w-5 h-5 rounded text-indigo-600 focus:ring-indigo-500 flex-shrink-0 cursor-pointer"
-                    />
+                  <div className="flex items-start gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSelect(item.id)}
+                      className="min-w-[44px] min-h-[44px] -ml-2 -mt-1 flex items-center justify-center rounded-row cursor-pointer shrink-0"
+                      aria-label={item.normalizedName}
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-[6px] border flex items-center justify-center transition-colors duration-150 ${
+                          item.selected
+                            ? 'bg-accent border-accent text-white'
+                            : 'border-muted/50 bg-surface'
+                        }`}
+                      >
+                        {item.selected && <Check className="w-3.5 h-3.5" strokeWidth={2.2} />}
+                      </span>
+                    </button>
 
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 space-y-1">
                       <input
                         type="text"
                         value={item.normalizedName}
@@ -398,22 +435,31 @@ export const ReceiptReviewModal: React.FC<ReceiptReviewModalProps> = ({
                           handleUpdateItem(item.id, { normalizedName: e.target.value })
                         }
                         placeholder={t.productNameLabel}
-                        className="font-bold text-slate-900 text-sm w-full bg-white px-2.5 py-1 rounded-lg border border-slate-200 focus:border-indigo-500 focus:outline-none"
+                        className="w-full min-h-[38px] px-2.5 rounded-row bg-paper border border-hairline text-sm font-semibold text-ink focus:bg-surface focus:border-accent"
                       />
-                      <div className="flex items-center gap-2 text-[10px] text-slate-400 mt-1 truncate">
-                        <span>
-                          OCR: <code className="bg-slate-100 px-1 rounded text-slate-600">{item.rawName}</code>
+                      <div className="flex items-center gap-2 text-[11px] text-muted truncate tabular-nums">
+                        <span className="truncate">
+                          OCR: <code className="font-mono text-ink/70">{item.rawName}</code>
                         </span>
-                        <span>• {t.limitDate} {expDate}</span>
+                        <span className="shrink-0">· {t.limitDate} {expDate}</span>
                       </div>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveItem(item.id)}
+                      className="min-w-[44px] min-h-[44px] -mr-2 -mt-1 flex items-center justify-center rounded-row text-muted hover:text-danger hover:bg-danger-soft cursor-pointer shrink-0"
+                      title={t.deleteItem}
+                      aria-label={t.deleteItem}
+                    >
+                      <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+                    </button>
                   </div>
 
-                  {/* Campos Editables en Línea: Cantidad, Precio (PLN), Categoría, Ubicación, Caducidad y Eliminar */}
-                  <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap justify-end">
-                    {/* Cantidad Editable */}
-                    <div className="flex items-center bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs">
-                      <span className="text-[10px] text-slate-400 mr-1">{t.qtyUnit}:</span>
+                  {/* Controles secundarios alineados */}
+                  <div className="flex items-center gap-2 flex-wrap pl-9">
+                    <div className="flex items-center bg-paper border border-hairline rounded-row px-2 min-h-[36px] text-xs">
+                      <span className="text-[11px] text-muted mr-1">{t.qtyUnit}:</span>
                       <input
                         type="number"
                         step="any"
@@ -424,12 +470,11 @@ export const ReceiptReviewModal: React.FC<ReceiptReviewModalProps> = ({
                             quantity: Math.max(0.1, parseFloat(e.target.value) || 1),
                           })
                         }
-                        className="w-12 text-center font-bold text-slate-800 focus:outline-none"
+                        className="w-12 text-center font-semibold text-ink bg-transparent focus:outline-none tabular-nums"
                       />
                     </div>
 
-                    {/* Precio Editable (PLN) */}
-                    <div className="flex items-center bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs">
+                    <div className="flex items-center bg-paper border border-hairline rounded-row px-2 min-h-[36px] text-xs">
                       <input
                         type="number"
                         step="0.01"
@@ -440,16 +485,15 @@ export const ReceiptReviewModal: React.FC<ReceiptReviewModalProps> = ({
                             price: Math.max(0, parseFloat(e.target.value) || 0),
                           })
                         }
-                        className="w-16 text-right font-bold text-emerald-700 focus:outline-none"
+                        className="w-16 text-right font-semibold text-accent bg-transparent focus:outline-none tabular-nums"
                       />
-                      <span className="text-[10px] font-bold text-slate-400 ml-1">zł</span>
+                      <span className="text-[11px] font-medium text-muted ml-1">zł</span>
                     </div>
 
-                    {/* Categoría */}
                     <select
                       value={item.categoryId}
                       onChange={(e) => handleUpdateItem(item.id, { categoryId: e.target.value })}
-                      className="text-xs px-2 py-1.5 rounded-lg border border-slate-200 bg-white font-medium text-slate-700 max-w-[140px]"
+                      className="min-h-[36px] text-xs px-2 rounded-row border border-hairline bg-paper text-ink max-w-[140px]"
                     >
                       {Object.values(CATEGORIES).map((c) => (
                         <option key={c.id} value={c.id}>
@@ -458,7 +502,6 @@ export const ReceiptReviewModal: React.FC<ReceiptReviewModalProps> = ({
                       ))}
                     </select>
 
-                    {/* Ubicación */}
                     <select
                       value={item.suggestedLocation}
                       onChange={(e) =>
@@ -466,16 +509,15 @@ export const ReceiptReviewModal: React.FC<ReceiptReviewModalProps> = ({
                           suggestedLocation: e.target.value as StorageLocation,
                         })
                       }
-                      className="text-xs px-2 py-1.5 rounded-lg border border-slate-200 bg-white font-medium text-slate-700"
+                      className="min-h-[36px] text-xs px-2 rounded-row border border-hairline bg-paper text-ink"
                     >
-                      <option value="fridge">❄️ {t.locationFridge}</option>
-                      <option value="freezer">🧊 {t.locationFreezer}</option>
-                      <option value="pantry">🧺 {t.locationPantry}</option>
+                      <option value="fridge">{t.locationFridge}</option>
+                      <option value="freezer">{t.locationFreezer}</option>
+                      <option value="pantry">{t.locationPantry}</option>
                     </select>
 
-                    {/* Días de caducidad */}
-                    <div className="flex items-center gap-1 bg-white px-2 py-1 rounded-lg border border-slate-200 text-xs">
-                      <Clock className="w-3.5 h-3.5 text-amber-500" />
+                    <div className="flex items-center gap-1 bg-paper px-2 min-h-[36px] rounded-row border border-hairline text-xs">
+                      <Clock className="w-3.5 h-3.5 text-muted" strokeWidth={1.75} />
                       <input
                         type="number"
                         min="1"
@@ -486,62 +528,17 @@ export const ReceiptReviewModal: React.FC<ReceiptReviewModalProps> = ({
                             estimatedShelfLifeDays: Math.max(1, parseInt(e.target.value) || 1),
                           })
                         }
-                        className="w-10 text-center font-bold text-slate-800 focus:outline-none"
+                        className="w-10 text-center font-semibold text-ink bg-transparent focus:outline-none tabular-nums"
                       />
-                      <span className="text-slate-400 text-[10px]">{t.daysShort}</span>
+                      <span className="text-muted text-[11px]">{t.daysShort}</span>
                     </div>
-
-                    {/* Botón Eliminar Elemento Leído Erróneamente */}
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveItem(item.id)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition cursor-pointer"
-                      title={t.deleteItem}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
                   </div>
                 </div>
               );
-            })
-          )}
-        </div>
-
-        {/* Footer y Botón de Confirmación */}
-        <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 flex-shrink-0">
-          <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
-            <AlertCircle className="w-4 h-4 text-indigo-500 flex-shrink-0" />
-            <span>
-              Hash SHA-256: <code className="font-mono text-slate-700">{receiptHash.slice(0, 14)}...</code>
-              {receiptData.processingTimeMs ? ` • ${t.processingTimeInfo} ${receiptData.processingTimeMs} ms` : ''}
-            </span>
+            })}
           </div>
-
-          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-200 transition cursor-pointer"
-            >
-              {t.cancelBtn}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleConfirmImport}
-              disabled={selectedCount === 0 || isDuplicate || isCheckingHash}
-              className="flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold px-5 py-2.5 rounded-xl text-xs sm:text-sm shadow-md shadow-emerald-600/20 disabled:opacity-50 disabled:cursor-not-allowed transition cursor-pointer"
-            >
-              <PackageCheck className="w-4 h-4" />
-              <span>
-                {isDuplicate
-                  ? t.duplicateBlockBtn
-                  : `${t.confirmToHouseholdPantryBtn} (${selectedCount})`}
-              </span>
-            </button>
-          </div>
-        </div>
+        )}
       </div>
-    </div>
+    </BottomSheet>
   );
 };
