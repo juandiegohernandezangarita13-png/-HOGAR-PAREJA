@@ -39,17 +39,17 @@ app.use((req, res, next) => {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
 
-  // CSP compatible con Vite SPA, Tesseract.js Web Worker/WASM y Google AdSense
+  // CSP compatible con Vite SPA, Tesseract.js Web Worker/WASM (cdn.jsdelivr + blob:) y Google AdSense
   res.setHeader(
     'Content-Security-Policy',
     [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.doubleclick.net https://*.google.com https://*.gstatic.com",
+      "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.doubleclick.net https://*.google.com https://*.gstatic.com https://*.adtrafficquality.google",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
       "font-src 'self' data: https:",
-      "worker-src 'self' blob:",
-      "connect-src 'self' https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://*.googlesyndication.com https://*.doubleclick.net https://*.google.com",
+      "worker-src 'self' blob: https://cdn.jsdelivr.net",
+      "connect-src 'self' https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://*.googlesyndication.com https://*.doubleclick.net https://*.google.com https://*.adtrafficquality.google",
       "frame-src https://*.doubleclick.net https://*.googlesyndication.com https://*.google.com",
       "object-src 'none'",
       "base-uri 'self'",

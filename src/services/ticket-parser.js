@@ -58,13 +58,16 @@ const TRAILING_PRICE_REGEX =
  * Ej: "1 x5,99 5,99C", "1 szt x 4,99", "0,294 x11,99 3,53C", "1,250 kg x 6,99 zł/kg 8,74 C"
  */
 const SUBLINE_QTY_PRICE_REGEX =
-  /^(\d+(?:[\.,]\d+)?)\s*(?:szt\.?|kg|g|l|op\.?|opak\.?)?\s*[x\*×]?\s*(\d+[\.,]\d{2})\s*(?:(?:z[łl]|pln)\s*\/\s*(?:kg|szt\.?|l|g|op\.?))?\s*(?:[x\*×=]?\s*(\d+[\.,]\d{2})\s*(?:[A-G]|©|\(|\[|€|zł)?)?\s*$/i;
+  /^(\d+(?:[\.,]\d+)?)\s*(?:szt\.?w?\.?|kg|g|l|op\.?|opak\.?)?\s*[x\*×]?\s*(\d+[\.,]\d{2})\s*(?:(?:z[łl]|pln)\s*\/\s*(?:kg|szt\.?|l|g|op\.?))?\s*(?:[x\*×=]?\s*(\d+[\.,]\d{2})\s*(?:[A-G]|©|\(|\[|€|zł)?)?\s*$/i;
 
 /**
- * Patrón en una sola línea: "MLEKO UHT 3,2% 2 x 3,49 6,98 C" o "Banany 1,25 kg x 6,99 zł/kg 8,74 C"
+ * Patrón en una sola línea:
+ * - "MLEKO UHT 3,2% 2 x 3,49 6,98 C"
+ * - "Banany 1,25 kg x 6,99 zł/kg 8,74 C"
+ * - Carrefour: "A_*MC PROSZEK DO PI 2szt*0,59= 1,18 A", "C_ZESTAW NA ZUPĘ RY 1,094szt.w*7,90= 8,64 C"
  */
 const INLINE_QTY_MULTIPLIER_REGEX =
-  /^(.+?)\s+(\d+(?:[\.,]\d+)?)\s*(?:szt\.?|kg|g|l|op\.?|opak\.?)?\s*[x\*×]?\s*(\d+[\.,]\d{2})\s*(?:(?:z[łl]|pln)\s*\/\s*(?:kg|szt\.?|l|g|op\.?))?\s+(\d+[\.,]\d{2})\s*(?:[A-G]|©|\(|\[|€|zł)?\s*$/i;
+  /^(.+?)\s+(\d+(?:[\.,]\d+)?)\s*(?:szt\.?w?\.?|kg|g|l|op\.?|opak\.?)?\s*[x\*×]?\s*(\d+[\.,]\d{2})\s*(?:(?:z[łl]|pln)\s*\/\s*(?:kg|szt\.?|l|g|op\.?))?(?:\s*=\s*|\s+)(\d+[\.,]\d{2})\s*(?:[A-G]|©|\(|\[|€|zł)?(?:\s+[|H:\.\-]{1,2})?\s*$/i;
 
 /**
  * Convierte string numérico con coma o punto a float redondeado a 2 decimales
@@ -85,9 +88,10 @@ export function parsePolishNumber(val) {
  */
 export function cleanPolishProductName(raw) {
   return String(raw || '')
+    .replace(/^[A-G]_/i, '')
     .replace(/^[\*\-\+#]+/, '')
     .replace(/^(?:OP\.|OPUST|RABAT|PROMOCJA|UPUST)\s*/i, '')
-    .replace(/\s+\d+(?:[\.,]\d+)?\s*(?:szt\.?|kg|op\.?)?\s*[x\*×]\s*\d+[\.,]\d{2}.*$/i, '')
+    .replace(/\s+\d+(?:[\.,]\d+)?\s*(?:szt\.?w?\.?|kg|op\.?)?\s*[x\*×]\s*\d+[\.,]\d{2}.*$/i, '')
     .replace(/\s+[A-G]$/i, '')
     .replace(/[\-\–\—\s]+$/, '')
     .replace(/\s{2,}/g, ' ')
@@ -470,7 +474,7 @@ export async function parsePolishReceipt(ocrLines) {
       let qty = 1;
       let cleanedNamePart = namePart;
       const qtyTailMatch = namePart.match(
-        /^(.*?)\s+(\d+(?:[\.,]\d+)?)\s*(?:szt\.?|kg|g|l|op\.?)?\s*[x\*×]\s*(\d+[\.,]\d{2})\s*$/i
+        /^(.*?)\s+(\d+(?:[\.,]\d+)?)\s*(?:szt\.?w?\.?|kg|g|l|op\.?)?\s*[x\*×]\s*(\d+[\.,]\d{2})\s*=?\s*$/i
       );
       if (qtyTailMatch && qtyTailMatch[1].trim().length >= 2) {
         cleanedNamePart = qtyTailMatch[1].trim();

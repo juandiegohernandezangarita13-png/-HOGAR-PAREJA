@@ -361,8 +361,12 @@ export async function extractReceiptTextOnDevice(imageSource, options = {}) {
     }
   });
 
-  // Pasar directamente el HTMLCanvasElement sin pérdida (evita re-compresión JPEG y es más rápido)
-  const { data } = await worker.recognize(preprocessed.canvas);
+  // Pasar HTMLCanvasElement directamente si soporta toBlob, o fallback a dataUrl
+  let recognizeInput = preprocessed.canvas;
+  if (typeof preprocessed.canvas?.toBlob !== 'function') {
+    recognizeInput = preprocessed.dataUrl;
+  }
+  const { data } = await worker.recognize(recognizeInput);
 
   const rawText = data?.text || '';
   const lines = reconstructLinesFromTesseractData(data);

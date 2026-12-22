@@ -112,9 +112,13 @@ export const ReceiptScanner: React.FC = () => {
       setShowReviewModal(true);
     } catch (err: any) {
       console.error('Error en pipeline OCR On-Device:', err);
-      setErrorMessage(
+      const detail =
         err?.message ||
-          'No se pudo procesar la imagen del ticket. Intenta tomar una foto más nítida con buena iluminación.'
+        (typeof err === 'string' ? err : err?.type ? `Event(${err.type})` : '');
+      setErrorMessage(
+        detail
+          ? `No se pudo procesar el ticket (${detail}).`
+          : 'No se pudo procesar la imagen del ticket. Intenta tomar una foto más nítida con buena iluminación.'
       );
     } finally {
       setIsProcessing(false);
