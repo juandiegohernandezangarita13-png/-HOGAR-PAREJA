@@ -3,7 +3,7 @@ import { createWorker } from 'tesseract.js';
 
 /**
  * Abstracción opcional para Google ML Kit Text Recognition en entorno nativo Capacitor (Android/iOS).
- * Si el plugin nativo no está instalado en el binario o corre en PWA/Web, hace fallback automático
+ * Si el plugin nativo no está instalado o corre en PWA/Web, hace fallback automático
  * al Web Worker dedicado de Tesseract.js.
  */
 const NativeMlKitTextRecognition = registerPlugin('MlKitTextRecognition');
@@ -11,27 +11,121 @@ const NativeMlKitTextRecognition = registerPlugin('MlKitTextRecognition');
 let sharedWorkerPromise = null;
 
 /**
+ * Reconstruye líneas de texto agrupando palabras de Tesseract por coordenadas verticales (bbox Y)
+ * y ordenándolas de izquierda a derecha (x0).
+ * Resuelve el problema de tickets arrugados o anchos donde el nombre (izquierda) y el precio (derecha)
+ * tienen un ligero desfase en el eje Y.
+ *
+ * @param {any} data - Objeto `data` devuelto por `worker.recognize()`
+ * @returns {string[]}
+ */
+export function reconstructLinesFromTesseractData(data) {
+  const words = [];
+
+  if (Array.isArray(data?.words) && data.words.length > 0) {
+    for (const w of data.words) {
+      if (w?.text && w?.bbox) words.push(w);
+    }
+  } else if (Array.isArray(data?.blocks)) {
+    for (const block of data.blocks) {
+      for (const para of block?.paragraphs || []) {
+        for (const line of para?.lines || []) {
+          for (const w of line?.words || []) {
+            if (w?.text && w?.bbox) words.push(w);
+          }
+        }
+      }
+    }
+  }
+
+  if (words.length === 0) {
+    return String(data?.text || '')
+      .split(/\r?\n/)
+      .map((line) => line.replace(/\s+/g, ' ').trim())
+      .filter((line) => line.length > 1);
+  }
+
+  const enriched = words
+    .map((w) => {
+      const text = String(w.text || '').trim();
+      const { x0 = 0, y0 = 0, x1 = 0, y1 = 0 } = w.bbox || {};
+      const height = Math.max(8, y1 - y0);
+      const yCenter = (y0 + y1) / 2;
+      return { text, x0, x1, yCenter, height };
+    })
+    .filter((w) => w.text.length > 0);
+
+  enriched.sort((a, b) => a.yCenter - b.yCenter || a.x0 - b.x0);
+
+  const rows = [];
+  for (const word of enriched) {
+    let bestRow = null;
+    let bestDist = Infinity;
+
+    for (let i = rows.length - 1; i >= Math.max(0, rows.length - 6); i--) {
+      const row = rows[i];
+      const tolerance = Math.max(8, Math.min(row.avgH, word.height) * 0.75);
+      const dist = Math.abs(word.yCenter - row.avgY);
+      if (dist <= tolerance && dist < bestDist) {
+        bestDist = dist;
+        bestRow = row;
+      }
+    }
+
+    if (bestRow) {
+      bestRow.words.push(word);
+      const n = bestRow.words.length;
+      bestRow.avgY = (bestRow.avgY * (n - 1) + word.yCenter) / n;
+      bestRow.avgH = (bestRow.avgH * (n - 1) + word.height) / n;
+    } else {
+      rows.push({
+        avgY: word.yCenter,
+        avgH: word.height,
+        words: [word],
+      });
+    }
+  }
+
+  rows.sort((a, b) => a.avgY - b.avgY);
+
+  return rows
+    .map((row) => {
+      row.words.sort((a, b) => a.x0 - b.x0);
+      return row.words
+        .map((w) => w.text)
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    })
+    .filter((line) => line.length > 1);
+}
+
+/**
  * Preprocesa la imagen del ticket en memoria usando HTML5 Canvas:
- * 1. Redimensiona preservando proporciones (ancho óptimo hasta 1800px para nitidez de fuentes térmicas).
- * 2. Convierte a escala de grises de alta precisión.
- * 3. Aplica estiramiento adaptativo de contraste (Percentile Contrast Stretch + Gamma)
- *    para resaltar la tinta térmica tenue y blanquear el papel sin destruir el antialiasing
- *    ni borrar caracteres por fondos oscuros (mesas, portátiles, sombras).
- * Tiempo objetivo de cómputo en memoria: < 350 ms.
+ * 1. Auto-rota 90° si el ticket fue fotografiado en horizontal (landscape).
+ * 2. Escala preservando proporciones hasta MAX_WIDTH = 2200px para nitidez en fuentes térmicas.
+ * 3. Aplica normalización adaptativa local en O(1) por píxel mediante tabla integral
+ *    (elimina sombras desiguales sin destruir antialiasing para Tesseract LSTM).
+ * 4. Devuelve directamente el HTMLCanvasElement para evitar re-compresión JPEG antes del OCR.
  *
  * @param {File | Blob | string} imageSource
- * @returns {Promise<{ dataUrl: string, blob: Blob, width: number, height: number, preprocessTimeMs: number }>}
+ * @returns {Promise<{ canvas: HTMLCanvasElement, dataUrl: string, width: number, height: number, preprocessTimeMs: number }>}
  */
 export async function preprocessReceiptImage(imageSource) {
   const startTime = performance.now();
-
   const img = await loadImageElement(imageSource);
 
-  const MAX_WIDTH = 1800;
-  let targetWidth = img.naturalWidth || img.width;
-  let targetHeight = img.naturalHeight || img.height;
+  const rawW = img.naturalWidth || img.width;
+  const rawH = img.naturalHeight || img.height;
+  const needsRotate90 = rawW > rawH * 1.25;
 
-  // Escalar manteniendo proporción si supera el límite óptimo
+  const orientedW = needsRotate90 ? rawH : rawW;
+  const orientedH = needsRotate90 ? rawW : rawH;
+
+  const MAX_WIDTH = 2200;
+  let targetWidth = orientedW;
+  let targetHeight = orientedH;
+
   if (targetWidth > MAX_WIDTH) {
     const scale = MAX_WIDTH / targetWidth;
     targetWidth = MAX_WIDTH;
@@ -47,88 +141,106 @@ export async function preprocessReceiptImage(imageSource) {
     throw new Error('No se pudo inicializar el contexto 2D del Canvas para preprocesar el ticket.');
   }
 
-  // Dibujar imagen escalada
-  ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+  if (needsRotate90) {
+    ctx.save();
+    ctx.translate(targetWidth / 2, targetHeight / 2);
+    ctx.rotate(Math.PI / 2);
+    ctx.drawImage(img, -targetHeight / 2, -targetWidth / 2, targetHeight, targetWidth);
+    ctx.restore();
+  } else {
+    ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+  }
 
   const imageData = ctx.getImageData(0, 0, targetWidth, targetHeight);
   const data = imageData.data;
-  const pixelCount = data.length / 4;
+  const pixelCount = targetWidth * targetHeight;
 
-  // Paso 1: Conversión a escala de grises y cálculo de histograma
-  const grayBuffer = new Uint8Array(pixelCount);
-  const histogram = new Uint32Array(256);
+  // Paso 1: Escala de grises + Tabla Integral (Summed-Area Table) para media local O(1)
+  const gray = new Uint8Array(pixelCount);
+  const integral = new Uint32Array((targetWidth + 1) * (targetHeight + 1));
+  const stride = targetWidth + 1;
 
-  for (let i = 0, p = 0; i < data.length; i += 4, p++) {
-    // Luminancia ITU-R BT.601 rápida: (77*R + 150*G + 29*B) >> 8
-    const lum = (77 * data[i] + 150 * data[i + 1] + 29 * data[i + 2]) >> 8;
-    grayBuffer[p] = lum;
-    histogram[lum]++;
-  }
+  for (let y = 0; y < targetHeight; y++) {
+    let rowSum = 0;
+    const rowOffset = y * targetWidth;
+    const intRow = (y + 1) * stride;
+    const intPrevRow = y * stride;
 
-  // Paso 2: Cálculo de percentiles para estiramiento adaptativo de contraste
-  // Evita que un fondo oscuro (ej: portátil negro o mesa de madera) arruine el contraste del papel blanco
-  const pLowThreshold = Math.round(pixelCount * 0.03);  // Percentil 3 (tinta y sombras oscuras)
-  const pHighThreshold = Math.round(pixelCount * 0.97); // Percentil 97 (papel térmico brillante)
-
-  let accum = 0;
-  let pLow = 0;
-  let pHigh = 255;
-
-  for (let i = 0; i < 256; i++) {
-    accum += histogram[i];
-    if (pLow === 0 && accum >= pLowThreshold) {
-      pLow = i;
-    }
-    if (accum >= pHighThreshold) {
-      pHigh = i;
-      break;
+    for (let x = 0; x < targetWidth; x++) {
+      const idx = (rowOffset + x) * 4;
+      const lum = (77 * data[idx] + 150 * data[idx + 1] + 29 * data[idx + 2]) >> 8;
+      gray[rowOffset + x] = lum;
+      rowSum += lum;
+      integral[intRow + x + 1] = integral[intPrevRow + x + 1] + rowSum;
     }
   }
 
-  const dynamicRange = Math.max(30, pHigh - pLow);
+  // Paso 2: Contraste adaptativo local suave + ligero realce de nitidez (preserva tinta matricial tenue)
+  const radius = Math.max(18, Math.round(targetWidth * 0.02));
+  for (let y = 0; y < targetHeight; y++) {
+    const y0 = Math.max(0, y - radius);
+    const y1 = Math.min(targetHeight - 1, y + radius);
+    const rowOffset = y * targetWidth;
 
-  // Paso 3: Normalización de contraste suave con corrección gamma
-  // Oscurece la tinta térmica tenue y hace blanco el fondo sin binarizar agresivamente a 1-bit,
-  // permitiendo que el motor neuronal LSTM de Tesseract utilice los gradientes de borde anti-aliased.
-  for (let i = 0, p = 0; i < data.length; i += 4, p++) {
-    const lum = grayBuffer[p];
-    let stretched = ((lum - pLow) * 255) / dynamicRange;
-    if (stretched < 0) stretched = 0;
-    if (stretched > 255) stretched = 255;
+    for (let x = 0; x < targetWidth; x++) {
+      const x0 = Math.max(0, x - radius);
+      const x1 = Math.min(targetWidth - 1, x + radius);
 
-    // Curva gamma suave (1.25): intensifica caracteres de agujas térmicas manteniendo el papel claro
-    const norm = stretched / 255;
-    const finalVal = Math.round(255 * Math.pow(norm, 1.25));
+      const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+      const sum =
+        integral[(y1 + 1) * stride + (x1 + 1)] -
+        integral[y0 * stride + (x1 + 1)] -
+        integral[(y1 + 1) * stride + x0] +
+        integral[y0 * stride + x0];
 
-    data[i] = finalVal;
-    data[i + 1] = finalVal;
-    data[i + 2] = finalVal;
-    data[i + 3] = 255;
+      const localMean = sum / area;
+      const lum = gray[rowOffset + x];
+
+      // Ligero unsharp mask 4-vecinos sobre bordes de tinta
+      let sharpLum = lum;
+      if (x > 0 && x < targetWidth - 1 && y > 0 && y < targetHeight - 1) {
+        const neighbors =
+          (gray[rowOffset + x - 1] +
+            gray[rowOffset + x + 1] +
+            gray[rowOffset - targetWidth + x] +
+            gray[rowOffset + targetWidth + x]) *
+          0.25;
+        sharpLum = lum + (lum - neighbors) * 0.45;
+      }
+
+      // Realce adaptativo continuo sin corte duro: preserva tinta tenue grisácea (Biedronka)
+      const delta = localMean - sharpLum;
+      let outVal;
+      if (delta <= 0.5) {
+        outVal = Math.min(255, Math.round(238 + (Math.max(0, sharpLum) / 255) * 17));
+      } else {
+        const inkStrength = Math.min(1, delta / Math.max(22, localMean * 0.34));
+        outVal = Math.max(0, Math.round(244 * Math.pow(1 - inkStrength, 1.45)));
+      }
+
+      const idx = (rowOffset + x) * 4;
+      data[idx] = outVal;
+      data[idx + 1] = outVal;
+      data[idx + 2] = outVal;
+      data[idx + 3] = 255;
+    }
   }
 
   ctx.putImageData(imageData, 0, 0);
 
-  const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
-  const blob = await new Promise((resolve) =>
-    canvas.toBlob((b) => resolve(b || new Blob()), 'image/jpeg', 0.92)
-  );
-
+  // Preview visual ligero para el usuario (Tesseract recibe directamente el canvas sin pérdida)
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
   const preprocessTimeMs = Math.round(performance.now() - startTime);
 
   return {
+    canvas,
     dataUrl,
-    blob,
     width: targetWidth,
     height: targetHeight,
     preprocessTimeMs,
   };
 }
 
-/**
- * Carga un File, Blob o URL en un HTMLImageElement.
- * @param {File | Blob | string} source
- * @returns {Promise<HTMLImageElement>}
- */
 function loadImageElement(source) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -153,10 +265,6 @@ function loadImageElement(source) {
   });
 }
 
-/**
- * Obtiene o inicializa el Web Worker dedicado de Tesseract.js con soporte para polaco ('pol').
- * @param {(info: { progress: number, status: string }) => void} [onProgress]
- */
 async function getOrCreateTesseractWorker(onProgress) {
   if (!sharedWorkerPromise) {
     sharedWorkerPromise = (async () => {
@@ -171,11 +279,8 @@ async function getOrCreateTesseractWorker(onProgress) {
         },
       });
 
-      // Configuración óptima para tickets fiscales y comprobantes impresos (PSM 6 = bloque uniforme de texto)
-      // NOTA: NO se debe usar tessedit_char_whitelist con Tesseract v4/v5 LSTM porque desactiva
-      // los diccionarios neuronales y produce cadenas de caracteres incoherentes.
       await worker.setParameters({
-        tessedit_pageseg_mode: '6', // Assume a single uniform block of text
+        tessedit_pageseg_mode: '6',
         preserve_interword_spaces: '1',
       });
 
@@ -188,38 +293,19 @@ async function getOrCreateTesseractWorker(onProgress) {
   return sharedWorkerPromise;
 }
 
-/**
- * Ejecuta el pipeline completo de OCR 100% On-Device (Zero-Cost):
- * 1. Preprocesa la imagen en Canvas (contraste adaptativo, preservación de gradientes).
- * 2. Si corre en contenedor nativo Capacitor con ML Kit disponible, usa ML Kit Text Recognition.
- * 3. En PWA / Web o como fallback, ejecuta Tesseract.js en un Web Worker dedicado (pol).
- *
- * @param {File | Blob | string} imageSource
- * @param {{ onProgress?: (info: { step: string, progress: number }) => void }} [options]
- * @returns {Promise<{
- *   rawText: string,
- *   lines: string[],
- *   confidence: number,
- *   engine: 'mlkit-native' | 'tesseract-worker',
- *   preprocessedDataUrl: string,
- *   preprocessTimeMs: number,
- *   totalTimeMs: number
- * }>}
- */
 export async function extractReceiptTextOnDevice(imageSource, options = {}) {
   const totalStart = performance.now();
   const { onProgress } = options;
 
   if (onProgress) {
     onProgress({
-      step: 'Preprocesando imagen (escala de grises y contraste adaptativo)...',
+      step: 'Preprocesando imagen (contraste adaptativo local)...',
       progress: 10,
     });
   }
 
   const preprocessed = await preprocessReceiptImage(imageSource);
 
-  // 1. Intentar abstracción nativa Google ML Kit On-Device si se ejecuta en Capacitor nativo
   if (Capacitor.isNativePlatform()) {
     try {
       if (onProgress) {
@@ -255,7 +341,6 @@ export async function extractReceiptTextOnDevice(imageSource, options = {}) {
     }
   }
 
-  // 2. Ejecución en Web Worker dedicado con Tesseract.js (PWA / Móvil / Escritorio)
   if (onProgress) {
     onProgress({
       step: 'Iniciando motor OCR polaco (Tesseract Web Worker)...',
@@ -276,13 +361,11 @@ export async function extractReceiptTextOnDevice(imageSource, options = {}) {
     }
   });
 
-  const { data } = await worker.recognize(preprocessed.blob);
+  // Pasar directamente el HTMLCanvasElement sin pérdida (evita re-compresión JPEG y es más rápido)
+  const { data } = await worker.recognize(preprocessed.canvas);
 
   const rawText = data?.text || '';
-  const lines = rawText
-    .split(/\r?\n/)
-    .map((line) => line.replace(/\s+/g, ' ').trim())
-    .filter((line) => line.length > 1);
+  const lines = reconstructLinesFromTesseractData(data);
 
   if (onProgress) {
     onProgress({

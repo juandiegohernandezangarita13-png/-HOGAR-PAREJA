@@ -1250,11 +1250,26 @@ function parseRawProductFlags(rawName: string): CleanRawFlags {
   return { cleanInput, sizeSuffix, isLuz, isBio };
 }
 
+function escapeRegex(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function findDictionaryEntryByRaw(cleanInput: string): GroceryDictionaryEntry | null {
   const lower = cleanInput.toLowerCase();
   for (const entry of POLISH_GROCERY_DICTIONARY) {
     for (const kw of entry.plKeywords) {
-      if (lower.includes(kw.toLowerCase())) {
+      const kwLower = kw.toLowerCase().trim();
+      if (!kwLower) continue;
+      if (kwLower.length <= 4) {
+        // Exigir límite de palabra (soportando diacríticos polacos) para evitar falsos positivos como "ser" en "serwetki"
+        const rx = new RegExp(
+          `(?:^|[^a-ząćęłńóśźż0-9])${escapeRegex(kwLower)}(?:$|[^a-ząćęłńóśźż0-9])`,
+          'i'
+        );
+        if (rx.test(lower)) {
+          return entry;
+        }
+      } else if (lower.includes(kwLower)) {
         return entry;
       }
     }

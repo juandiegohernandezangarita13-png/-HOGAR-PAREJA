@@ -26,28 +26,45 @@ const FISCAL_NOISE_REGEX =
 
 /**
  * Palabras clave de corte fiscal inmediato (detienen la captura de productos)
- * En cuanto se detecta PODSUMA, SUMA, SPRZEDAŻ OPODATKOWANA, etc., los productos han terminado.
+ * Solo se evalúan cuando ya entramos en la sección de productos (tras PARAGON FISKALNY o tras el primer producto).
  */
 const FISCAL_CUTOFF_REGEX =
-  /\b(PODSUMA|PODSUMOWANIE|SUBTOTAL|SUMA\s*PLN|SUMA|RAZEM|SPRZEDA[ŻZ]\s*OPODATK|SPREDARZ\s*OPODATK|DO\s*ZAP[ŁL]ATY|ROZLICZENIE\s*P[ŁL]ATNO[ŚS]CI|KARTA\s*P[ŁL]ATNICZA|KARTA|GOT[ÓO]WKA|GOTOWKA)\b/i;
+  /\b(PODSUMA|PODSUMOWANIE|SUBTOTAL|SUMA\s*PLN|SUMA\b|RAZEM\b|SPRZEDA[ŻZ]\s*OPODATK|SPREDARZ\s*OPODATK|DO\s*ZAP[ŁL]ATY|ROZLICZENIE\s*P[ŁL]ATNO[ŚS]CI|KARTA\s*P[ŁL]ATNICZA|GOT[ÓO]WKA|GOTOWKA)\b/i;
 
 /**
- * Patrón de precio polaco al final de línea: p.ej. "12,99 A", "4.50 C", "19,99", "5,99C"
+ * Patrón de descuento polaco (RABAT, UPUST, OPUST, OPUSZCZENIE, ZNIŻKA o importe negativo "-2,00 C")
  */
-const TRAILING_PRICE_REGEX = /(\d+[\.,]\d{2})\s*[A-G]?\s*$/i;
+const DISCOUNT_LINE_REGEX =
+  /^(?:RABAT|OPUST|UPUST|OPUSZCZENIE|ZNI[ŻZ]KA|PROMOCJA)\b|\s-\s*\d+[\.,]\d{2}\s*(?:[A-G]|©|\(|\[|€|zł)?\s*$/i;
+
+/**
+ * Normaliza errores típicos de OCR en cifras de precio (ej. "3, 49 C" -> "3,49 C", "5. 99" -> "5.99")
+ */
+function normalizeOcrNumbersInLine(line) {
+  return String(line || '').replace(/(\d+)\s*([\.,])\s*(\d{2})/g, '$1$2$3');
+}
+
+/**
+ * Patrón de precio polaco al final de línea tolerante a:
+ * - Ruido OCR en letra fiscal ("C", "©", "(", "[", "€", "zł") y 1-2 chars laterales ("H", "|", ":")
+ * - Letra fiscal "C"/"G" pegada leída como "0"/"O" tras 2 decimales (ej. "6.300" -> "6.30"),
+ *   SOLO si no va seguido de unidades de peso/cantidad (kg, g, ml, l, szt, x).
+ */
+const TRAILING_PRICE_REGEX =
+  /(-?\d+[\.,]\d{2})[0O]?(?!\s*(?:kg|g|ml|l|szt|x|\*|×))\s*(?:[A-G]|©|\(|\[|€|z[łl])?(?:\s+[|H:\.\-]{1,2})?\s*$/i;
 
 /**
  * Patrón de sublínea de cantidad x precio unitario en tickets polacos:
- * Ej: "1 x5,99 5,99C", "1 szt x 4,99", "0,294 x11,99 3,53C", "2 x 3,50 7,00 A", "0,542 kg * 19,99 10,83 C"
+ * Ej: "1 x5,99 5,99C", "1 szt x 4,99", "0,294 x11,99 3,53C", "1,250 kg x 6,99 zł/kg 8,74 C"
  */
 const SUBLINE_QTY_PRICE_REGEX =
-  /^(\d+(?:[\.,]\d+)?)\s*(?:szt\.?|kg|g|l|op\.?|opak\.?)?\s*[x\*×]?\s*(\d+[\.,]\d{2})\s*(?:[x\*×]?\s*(\d+[\.,]\d{2})\s*[A-G]?)?\s*$/i;
+  /^(\d+(?:[\.,]\d+)?)\s*(?:szt\.?|kg|g|l|op\.?|opak\.?)?\s*[x\*×]?\s*(\d+[\.,]\d{2})\s*(?:(?:z[łl]|pln)\s*\/\s*(?:kg|szt\.?|l|g|op\.?))?\s*(?:[x\*×=]?\s*(\d+[\.,]\d{2})\s*(?:[A-G]|©|\(|\[|€|zł)?)?\s*$/i;
 
 /**
- * Patrón en una sola línea: "MLEKO UHT 3,2% 2 x 3,49 6,98 C" o "Kukurydza goto. 450g 1 x5,99 5,99C"
+ * Patrón en una sola línea: "MLEKO UHT 3,2% 2 x 3,49 6,98 C" o "Banany 1,25 kg x 6,99 zł/kg 8,74 C"
  */
 const INLINE_QTY_MULTIPLIER_REGEX =
-  /^(.+?)\s+(\d+(?:[\.,]\d+)?)\s*(?:szt\.?|kg|g|l|op\.?)?\s*[x\*×]?\s*(\d+[\.,]\d{2})\s+(\d+[\.,]\d{2})\s*[A-G]?\s*$/i;
+  /^(.+?)\s+(\d+(?:[\.,]\d+)?)\s*(?:szt\.?|kg|g|l|op\.?|opak\.?)?\s*[x\*×]?\s*(\d+[\.,]\d{2})\s*(?:(?:z[łl]|pln)\s*\/\s*(?:kg|szt\.?|l|g|op\.?))?\s+(\d+[\.,]\d{2})\s*(?:[A-G]|©|\(|\[|€|zł)?\s*$/i;
 
 /**
  * Convierte string numérico con coma o punto a float redondeado a 2 decimales
@@ -318,20 +335,23 @@ export async function parsePolishReceipt(ocrLines) {
   // 2. Extracción de productos y precios con filtrado de ruido y corte fiscal
   const productos = [];
   let pendingProductName = null;
+  let pendingDiscount = false;
   let inProductsSection = false;
 
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+    const rawLine = lines[i];
+    const line = normalizeOcrNumbersInLine(rawLine);
 
-    // Marcar inicio de sección de productos tras "PARAGON FISKALNY" o cabecera
+    // Marcar inicio de sección de productos tras "PARAGON FISKALNY"
     if (/PARAGON\s*FISKALNY/i.test(line)) {
       inProductsSection = true;
       pendingProductName = null;
+      pendingDiscount = false;
       continue;
     }
 
-    // Regla 4: Corte fiscal inmediato al detectar PODSUMA, SUMA, RAZEM, SPRZEDAŻ OPODATK., KARTA o GOTÓWKA
-    if (FISCAL_CUTOFF_REGEX.test(line)) {
+    // Regla 4: Corte fiscal inmediato solo si ya estamos en la sección de productos o ya capturamos al menos 1 producto
+    if ((inProductsSection || productos.length > 0) && FISCAL_CUTOFF_REGEX.test(line)) {
       const priceInCutoff = line.match(/(\d+[\.,]\d{2})/);
       if (priceInCutoff && totalDetectado === 0) {
         totalDetectado = parsePolishNumber(priceInCutoff[1]);
@@ -339,28 +359,52 @@ export async function parsePolishReceipt(ocrLines) {
       break; // DETENER INMEDIATAMENTE LA CAPTURA DE PRODUCTOS
     }
 
-    // Ignorar líneas de cabecera de la tienda o dirección inicial
-    if (POLISH_STORES.some((s) => s.patterns.some((rx) => rx.test(line)))) {
-      continue;
+    // Ignorar líneas de cabecera de la tienda o dirección inicial SOLO antes de entrar a la sección de productos
+    // (así un descuento como "Rabat Z Kaufland Card -6,53C" o "Rabat Biedronka -2,00" nunca se descarta)
+    if (!inProductsSection && productos.length === 0) {
+      if (POLISH_STORES.some((s) => s.patterns.some((rx) => rx.test(line))) || /\bKARTA\b/i.test(line)) {
+        continue;
+      }
     }
 
     // Regla 2: Filtrado de ruido fiscal (KASY, KIEROWNIK, PARAGON FISKALNY, KOD, BDO, etc.)
     if (FISCAL_NOISE_REGEX.test(line)) {
       pendingProductName = null;
+      pendingDiscount = false;
       continue;
     }
 
-    // Si es una línea de descuento ("RABAT", "OPUST", "UPUST") con importe negativo
-    if (/^(?:RABAT|OPUST|UPUST|PROMOCJA)\b/i.test(line)) {
+    // Manejo de líneas de descuento ("RABAT", "OPUST", "UPUST", "OPUSZCZENIE") o importes negativos ("-2,00 C")
+    // Nunca sobrescribe pendingProductName ni se añade como producto fantasma.
+    if (DISCOUNT_LINE_REGEX.test(line)) {
       const discountMatch = line.match(/-?\s*(\d+[\.,]\d{2})/);
       if (discountMatch && productos.length > 0) {
         const discountVal = parsePolishNumber(discountMatch[1]);
         const prevProd = productos[productos.length - 1];
-        if (discountVal > 0 && prevProd.precio > discountVal) {
-          prevProd.precio = Math.round((prevProd.precio - discountVal) * 100) / 100;
+        if (discountVal > 0) {
+          prevProd.precio = Math.max(0, Math.round((prevProd.precio - discountVal) * 100) / 100);
         }
+        pendingDiscount = false;
+      } else if (/^(?:RABAT|OPUST|UPUST|OPUSZCZENIE|ZNI[ŻZ]KA|PROMOCJA)\b/i.test(line)) {
+        // Si el importe del descuento viene en la línea siguiente (por desfase bbox)
+        pendingDiscount = true;
       }
       continue;
+    }
+
+    // Si la línea anterior era "RABAT" sin importe y esta línea trae el importe del descuento (ej. "-6,53C" o "6,53C")
+    if (pendingDiscount) {
+      const pendingDiscMatch = line.match(/^\s*-?\s*(\d+[\.,]\d{2})\s*(?:[A-G]|©|\(|\[|€|z[łl])?\s*$/i);
+      if (pendingDiscMatch && productos.length > 0) {
+        const discountVal = parsePolishNumber(pendingDiscMatch[1]);
+        const prevProd = productos[productos.length - 1];
+        if (discountVal > 0) {
+          prevProd.precio = Math.max(0, Math.round((prevProd.precio - discountVal) * 100) / 100);
+        }
+        pendingDiscount = false;
+        continue;
+      }
+      pendingDiscount = false;
     }
 
     // Caso A: Sublínea de cantidad x precio unitario (ej. "1 x5,99 5,99C", "0,294 x11,99 3,53C", "2 x 3,50 7,00 A")
@@ -411,6 +455,15 @@ export async function parsePolishReceipt(ocrLines) {
     const priceMatch = line.match(TRAILING_PRICE_REGEX);
     if (priceMatch) {
       const priceVal = parsePolishNumber(priceMatch[1]);
+      // Si el precio es negativo (ej. descuento no capturado arriba), aplicarlo al producto anterior y nunca crear producto fantasma
+      if (priceVal < 0) {
+        if (productos.length > 0) {
+          const prevProd = productos[productos.length - 1];
+          prevProd.precio = Math.max(0, Math.round((prevProd.precio + priceVal) * 100) / 100);
+        }
+        continue;
+      }
+
       const namePart = line.slice(0, priceMatch.index).trim();
 
       // Extraer si al final del nombre viene "2 szt x 4,50" o similar
@@ -435,25 +488,19 @@ export async function parsePolishReceipt(ocrLines) {
         /^\d{2}[\-\.]\d{3}\b/.test(finalName) ||
         /^(?:NIP|TEL|FAX|NR|KASA|KASY|PTU|STAWKA)\b/i.test(finalName);
 
-      // Regla de corte matemático: Si ya hemos capturado productos y el precio de esta línea
-      // coincide exactamente con la suma de los productos anteriores o con el total detectado de la factura,
-      // es una línea de subtotal/resumen fiscal (ej: "Podsuma: 9,52" o "SPRZEDAŻ OPODATKOWANA C 9,52" leída como "świe e UW 9,52")
-      const currentSum = Math.round(productos.reduce((acc, p) => acc + p.precio, 0) * 100) / 100;
-      if (productos.length > 0) {
-        const matchesCurrentSum = Math.abs(currentSum - priceVal) <= 0.05;
-        const matchesTotal = totalDetectado > 0 && Math.abs(totalDetectado - priceVal) <= 0.05;
-        if (matchesCurrentSum || matchesTotal) {
-          if (totalDetectado === 0) totalDetectado = priceVal;
-          break; // Detener inmediatamente la captura de productos
-        }
+      // Solo cortar si el propio nombre parece una línea de resumen fiscal deformada por el OCR
+      if (isNoise && productos.length > 0 && /^(?:podsum|sum|razem|spreda|sprzeda|świe\s*e\s*uw)/i.test(finalName)) {
+        if (totalDetectado === 0) totalDetectado = priceVal;
+        break;
       }
 
       if (!isNoise && priceVal > 0 && priceVal < 5000) {
+        inProductsSection = true;
         productos.push({
           nombre: finalName,
           precio: priceVal,
           cantidad: qty >= 1 ? Math.round(qty) : 1,
-          rawLine: line,
+          rawLine: rawLine,
         });
         pendingProductName = null;
         continue;
@@ -466,37 +513,8 @@ export async function parsePolishReceipt(ocrLines) {
     const looksLikeCutoff = FISCAL_CUTOFF_REGEX.test(line) || FISCAL_NOISE_REGEX.test(line);
 
     if (hasLetters && !isAddressOrZip && !looksLikeCutoff) {
-      pendingProductName = line;
-    }
-  }
-
-  // 3. Post-procesamiento: Eliminar cualquier línea que haya duplicado el subtotal o suma total del ticket
-  if (productos.length > 1) {
-    const rawSum = Math.round(productos.reduce((acc, p) => acc + p.precio, 0) * 100) / 100;
-    const totalRef = totalDetectado > 0 ? totalDetectado : rawSum;
-    const cleanProds = [];
-
-    for (let k = 0; k < productos.length; k++) {
-      const p = productos[k];
-      const sumOthers = Math.round(
-        productos.filter((_, idx) => idx !== k).reduce((acc, x) => acc + x.precio, 0) * 100
-      ) / 100;
-
-      // Si este producto cuesta exactamente la suma de todos los otros productos,
-      // o cuesta el total del ticket cuando los otros productos ya suman el total:
-      const isSubtotalDuplicate =
-        (sumOthers > 0 && Math.abs(p.precio - sumOthers) <= 0.05) ||
-        (totalRef > 0 && Math.abs(p.precio - totalRef) <= 0.05 && Math.abs(sumOthers - totalRef) <= 0.05);
-
-      if (isSubtotalDuplicate) {
-        continue; // Descartar subtotal colado
-      }
-      cleanProds.push(p);
-    }
-
-    if (cleanProds.length > 0) {
-      productos.length = 0;
-      productos.push(...cleanProds);
+      inProductsSection = true;
+      pendingProductName = rawLine;
     }
   }
 
